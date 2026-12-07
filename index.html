@@ -104,11 +104,6 @@
     .abschnitt .zeile .hinweis { flex: 1; }
     .abschnitt .zeile .wdh { width: 70px; }
     .abschnitt textarea { background: var(--hg); }
-    .sterne button { background: none; border: none; font-size: 22px; padding: 0 2px; color: var(--gedimmt); }
-    .sterne button.an { color: var(--gelb); }
-    .sterne button.text { font-size: 13px; font-weight: 700; border: 1px solid var(--rand); border-radius: 999px; padding: 3px 10px; margin-right: 4px; }
-    .sterne button.text.an { border-color: var(--gelb); }
-    .sterne .stufe { color: var(--gedimmt); font-size: 12px; margin-left: 6px; }
     .hilfe { color: var(--gedimmt); font-size: 12px; margin-top: 6px; }
     .hilfe code { font-family: var(--mono); color: var(--text); }
     #konflikt { display: none; background: rgba(245,166,35,0.12); border: 1px solid var(--gelb); border-radius: 12px;
@@ -355,8 +350,6 @@
                     <label class="feld">BPM <input type="number" id="bpm" min="0" max="400"></label>
                     <label class="feld">Taktart <input type="text" id="taktart" class="mono" placeholder="4/4"></label>
                     <label class="feld">Dauer (m:ss) <input type="text" id="dauer" class="mono" placeholder="3:30"></label>
-                    <div class="feld">Häufigkeit <span class="sterne" id="sterne"></span></div>
-                    <div class="feld">Hit-Faktor <span class="sterne" id="hitfaktor"></span></div>
                 </div>
                 <datalist id="kuenstlerListe"></datalist>
                 <p class="hilfe" id="medien"></p>
@@ -381,8 +374,13 @@
             </div>
 
             <div class="karte">
-                <h3>Merkmale</h3>
+                <h3>Stil</h3>
                 <div id="merkmale"></div>
+            </div>
+
+            <div class="karte">
+                <h3>Bewertung &amp; Tags</h3>
+                <div id="bewertung"></div>
             </div>
 
             <div class="karte">
@@ -823,7 +821,6 @@ function editorZeigen() {
     $("medien").textContent = [s.hatAudio && "Audiodatei vorhanden", s.hatPDF && "PDF vorhanden"]
         .filter(Boolean).join(" · ") + ((s.hatAudio || s.hatPDF) ? " (in der App bearbeitbar)" : "");
     $("text").value = s.text;
-    sterneZeigen();
     bandsZeigen();
     notizenZeigen();
     saengerZeigen();
@@ -839,29 +836,8 @@ function tonartOptionen(gewaehlt, leer) {
 }
 
 // Häufigkeit (Feld bewertung): 1 Selten, 2 Oft, 3 Immer. Hit-Faktor (Feld stellenwert): 1 Hit, 2 Megahit.
-const HAEUFIGKEIT = { 1: "Selten", 2: "Oft", 3: "Immer" };
+const HAEUFIGKEIT = { 1: "● Selten", 2: "●● Oft", 3: "●●● Immer" };
 const HITFAKTOR = { 1: "★ Hit", 2: "★★ Megahit" };
-function sterneZeigen() {
-    $("sterne").innerHTML = [1, 2, 3].map(n =>
-        `<button type="button" data-n="${n}" title="${HAEUFIGKEIT[n]}" class="${auswahl.bewertung >= n ? "an" : ""}">●</button>`).join("") +
-        `<span class="stufe">${HAEUFIGKEIT[auswahl.bewertung] || "Nicht gesetzt"}</span>`;
-    $("hitfaktor").innerHTML = [1, 2].map(n =>
-        `<button type="button" data-n="${n}" class="text${auswahl.stellenwert === n ? " an" : ""}">${HITFAKTOR[n]}</button>`).join("");
-}
-$("hitfaktor").addEventListener("click", e => {
-    const n = Number(e.target.dataset.n);
-    if (!n) return;
-    auswahl.stellenwert = auswahl.stellenwert === n ? 0 : n;
-    sterneZeigen();
-    markieren(true);
-});
-$("sterne").addEventListener("click", e => {
-    const n = Number(e.target.dataset.n);
-    if (!n) return;
-    auswahl.bewertung = auswahl.bewertung === n ? 0 : n;
-    sterneZeigen();
-    markieren(true);
-});
 
 function chip(text, an, farbe, daten) {
     const stil = an ? `style="background: ${farbe}"` : "";
@@ -897,26 +873,35 @@ $("bands").addEventListener("click", e => {
     markieren(true);
 });
 
-function merkmaleZeigen() {
-    const energie = daten.energieNamen.map((name, i) =>
-        chip(`${i + 1} · ${name}`, auswahl.energiestufen.includes(i + 1), farben.gelb, `data-energie="${i + 1}"`)).join("");
-    $("merkmale").innerHTML = kategorien.map(([kat, titel, farbe]) => {
-        const liste = daten.merkmale.filter(m => m.kategorie === kat);
-        if (!liste.length) return "";
-        return `<div class="gruppe"><div class="name">${titel}</div><div class="chips">` +
-            liste.map(m => chip(m.name, auswahl.merkmalIDs.includes(m.id),
-                m.farbeHex ? "#" + m.farbeHex : farben[farbe], `data-merkmal="${m.id}"`)).join("") +
-            `</div></div>`;
-    }).join("") + `<div class="gruppe"><div class="name">Energie</div><div class="chips">${energie}</div></div>`;
+// Wie in der App: „Stil“ mit Genre und Rhythmus, darunter „Bewertung & Tags“ mit Häufigkeit, Energie, Hit-Faktor, Tags.
+const gruppe = (titel, chips) => chips ? `<div class="gruppe"><div class="name">${titel}</div><div class="chips">${chips}</div></div>` : "";
+function merkmalChips(kat, farbe) {
+    return daten.merkmale.filter(m => m.kategorie === kat).map(m => chip(m.name, auswahl.merkmalIDs.includes(m.id),
+        m.farbeHex ? "#" + m.farbeHex : farben[farbe], `data-merkmal="${m.id}"`)).join("");
 }
-$("merkmale").addEventListener("click", e => {
-    const { merkmal, energie } = e.target.dataset;
+function merkmaleZeigen() {
+    $("merkmale").innerHTML = kategorien.filter(([kat]) => kat !== "tag")
+        .map(([kat, titel, farbe]) => gruppe(titel, merkmalChips(kat, farbe))).join("");
+    $("bewertung").innerHTML =
+        gruppe("Häufigkeit", [1, 2, 3].map(n => chip(HAEUFIGKEIT[n], auswahl.bewertung === n, farben.gelb, `data-haeufigkeit="${n}"`)).join("")) +
+        gruppe("Energie", daten.energieNamen.map((name, i) =>
+            chip(`${i + 1} · ${name}`, auswahl.energiestufen.includes(i + 1), farben.blau, `data-energie="${i + 1}"`)).join("")) +
+        gruppe("Hit-Faktor", [1, 2].map(n => chip(HITFAKTOR[n], auswahl.stellenwert === n, farben.gelb, `data-hit="${n}"`)).join("")) +
+        gruppe("Tags", merkmalChips("tag", "lila"));
+}
+function merkmalKlick(e) {
+    const { merkmal, energie, haeufigkeit, hit } = e.target.dataset;
     if (merkmal) auswahl.merkmalIDs = umschalten(auswahl.merkmalIDs, merkmal);
     else if (energie) auswahl.energiestufen = umschalten(auswahl.energiestufen, Number(energie)).sort();
+    // Erneutes Antippen hebt die Wahl auf (wie in der App).
+    else if (haeufigkeit) auswahl.bewertung = auswahl.bewertung === Number(haeufigkeit) ? 0 : Number(haeufigkeit);
+    else if (hit) auswahl.stellenwert = auswahl.stellenwert === Number(hit) ? 0 : Number(hit);
     else return;
     merkmaleZeigen();
     markieren(true);
-});
+}
+$("merkmale").addEventListener("click", merkmalKlick);
+$("bewertung").addEventListener("click", merkmalKlick);
 
 function saengerZeigen() {
     // Archivierte Sänger nur zeigen, wenn sie am Song hängen.
