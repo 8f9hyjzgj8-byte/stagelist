@@ -106,6 +106,9 @@
     .abschnitt textarea { background: var(--hg); }
     .sterne button { background: none; border: none; font-size: 22px; padding: 0 2px; color: var(--gedimmt); }
     .sterne button.an { color: var(--gelb); }
+    .sterne button.text { font-size: 13px; font-weight: 700; border: 1px solid var(--rand); border-radius: 999px; padding: 3px 10px; margin-right: 4px; }
+    .sterne button.text.an { border-color: var(--gelb); }
+    .sterne .stufe { color: var(--gedimmt); font-size: 12px; margin-left: 6px; }
     .hilfe { color: var(--gedimmt); font-size: 12px; margin-top: 6px; }
     .hilfe code { font-family: var(--mono); color: var(--text); }
     #konflikt { display: none; background: rgba(245,166,35,0.12); border: 1px solid var(--gelb); border-radius: 12px;
@@ -352,7 +355,8 @@
                     <label class="feld">BPM <input type="number" id="bpm" min="0" max="400"></label>
                     <label class="feld">Taktart <input type="text" id="taktart" class="mono" placeholder="4/4"></label>
                     <label class="feld">Dauer (m:ss) <input type="text" id="dauer" class="mono" placeholder="3:30"></label>
-                    <div class="feld">Bewertung <span class="sterne" id="sterne"></span></div>
+                    <div class="feld">Häufigkeit <span class="sterne" id="sterne"></span></div>
+                    <div class="feld">Hit-Faktor <span class="sterne" id="hitfaktor"></span></div>
                 </div>
                 <datalist id="kuenstlerListe"></datalist>
                 <p class="hilfe" id="medien"></p>
@@ -519,7 +523,8 @@ async function allesLaden() {
     }
     const von = art => [...roh.values()].filter(z => z.art === art && !z.geloescht).map(z => z);
     const inhalte = art => von(art).map(z => z.inhalt);
-    const energie = inhalte("energieNamen")[0];
+    // Seit Dez. 2026 gibt es nur drei Energiestufen.
+    const energie = (inhalte("energieNamen")[0] || []).slice(0, 3);
     return {
         stand: String(nummer),
         songs: von("song").map(z => songZuWeb(z.inhalt, z.version)),
@@ -541,11 +546,13 @@ function songZuWeb(s, version) {
     return {
         id: s.id, titel: s.titel || "", kuenstler: s.kuenstler || "", tonart: s.tonart || "", bpm: s.bpm || 0,
         taktart: s.taktart || "4/4", dauerSekunden: s.dauerSekunden || 0,
-        energiestufen: [...(s.energiestufen || [])].sort(), bandIDs: s.bandIDs || [], merkmalIDs: s.merkmalIDs || [],
+        // Alte Energie 4 hieß „Megahit“: wird zur 3, der Song zum Megahit (wie in der App).
+        energiestufen: [...new Set((s.energiestufen || []).map(e => Math.min(e, 3)))].sort(), bandIDs: s.bandIDs || [], merkmalIDs: s.merkmalIDs || [],
         abschnitte: s.abschnitte || [], text: s.text || "",
         saenger: paare(s.saenger).map(([id, wert]) => ({ saengerID: id, tonart: wert.tonart ?? null })),
         notizen: { ...(s.notizen || {}) },
-        bewertung: s.bewertung || 0, version: String(version), hatAudio: false, hatPDF: false
+        bewertung: s.bewertung || 0, stellenwert: s.stellenwert ?? ((s.energiestufen || []).includes(4) ? 2 : 0),
+        version: String(version), hatAudio: false, hatPDF: false
     };
 }
 
@@ -564,7 +571,7 @@ function webZuSong(w, alt) {
     if (Object.keys(notizen).length) basis.notizen = notizen; else delete basis.notizen;
     return { ...basis, id: w.id, titel: w.titel.trim(), kuenstler: w.kuenstler.trim(), tonart: w.tonart, bpm: Math.min(Math.max(w.bpm || 0, 0), 400),
              taktart: w.taktart.trim() || "4/4", dauerSekunden: w.dauerSekunden, energiestufen: w.energiestufen, bandIDs: w.bandIDs,
-             merkmalIDs: w.merkmalIDs, abschnitte: w.abschnitte, text: w.text, saenger, bewertung: w.bewertung };
+             merkmalIDs: w.merkmalIDs, abschnitte: w.abschnitte, text: w.text, saenger, bewertung: w.bewertung, stellenwert: w.stellenwert || 0 };
 }
 
 // Swift speichert Datumswerte als Sekunden seit dem 1.1.2001.
@@ -772,7 +779,7 @@ $("neu").addEventListener("click", () => {
     const band = $("bandFilter").value;
     auswahl = { id: uuid(), titel: "", kuenstler: "", tonart: "", bpm: 0, taktart: "4/4",
         dauerSekunden: 0, energiestufen: [], bandIDs: band ? [band] : [], merkmalIDs: [], abschnitte: [],
-        text: "", saenger: [], bewertung: 0, version: "", hatAudio: false, hatPDF: false };
+        text: "", saenger: [], bewertung: 0, stellenwert: 0, version: "", hatAudio: false, hatPDF: false };
     istNeu = true;
     editorZeigen();
     markieren(true);
@@ -831,10 +838,23 @@ function tonartOptionen(gewaehlt, leer) {
         liste.map(t => `<option${t === gewaehlt ? " selected" : ""}>${t}</option>`).join("");
 }
 
+// Häufigkeit (Feld bewertung): 1 Selten, 2 Oft, 3 Immer. Hit-Faktor (Feld stellenwert): 1 Hit, 2 Megahit.
+const HAEUFIGKEIT = { 1: "Selten", 2: "Oft", 3: "Immer" };
+const HITFAKTOR = { 1: "★ Hit", 2: "★★ Megahit" };
 function sterneZeigen() {
     $("sterne").innerHTML = [1, 2, 3].map(n =>
-        `<button type="button" data-n="${n}" class="${auswahl.bewertung >= n ? "an" : ""}">★</button>`).join("");
+        `<button type="button" data-n="${n}" title="${HAEUFIGKEIT[n]}" class="${auswahl.bewertung >= n ? "an" : ""}">●</button>`).join("") +
+        `<span class="stufe">${HAEUFIGKEIT[auswahl.bewertung] || "Nicht gesetzt"}</span>`;
+    $("hitfaktor").innerHTML = [1, 2].map(n =>
+        `<button type="button" data-n="${n}" class="text${auswahl.stellenwert === n ? " an" : ""}">${HITFAKTOR[n]}</button>`).join("");
 }
+$("hitfaktor").addEventListener("click", e => {
+    const n = Number(e.target.dataset.n);
+    if (!n) return;
+    auswahl.stellenwert = auswahl.stellenwert === n ? 0 : n;
+    sterneZeigen();
+    markieren(true);
+});
 $("sterne").addEventListener("click", e => {
     const n = Number(e.target.dataset.n);
     if (!n) return;
@@ -1800,7 +1820,7 @@ const ARTEN = { song: "Song", setliste: "Setliste", band: "Band", saenger: "Sän
                 medley: "Medley", smartfilter: "Smartfilter", archivOrdner: "Archivordner", energieNamen: "Energienamen" };
 // Interne Bezeichnungen sollen in der Historie nicht als Feldname auftauchen.
 const FELDER = { titel: "Titel", kuenstler: "Künstler", tonart: "Tonart", bpm: "BPM", taktart: "Taktart", dauerSekunden: "Dauer (s)", text: "Liedtext",
-                 abschnitte: "Akkorde", bandIDs: "Bands", merkmalIDs: "Merkmale", saenger: "Sänger", bewertung: "Bewertung", energiestufen: "Energie",
+                 abschnitte: "Akkorde", bandIDs: "Bands", merkmalIDs: "Merkmale", saenger: "Sänger", bewertung: "Häufigkeit", stellenwert: "Hit-Faktor", energiestufen: "Energie",
                  name: "Name", bandID: "Band", datum: "Datum", sets: "Sets", archiviert: "Archiviert", inStatistik: "In Statistik", probe: "Probe" };
 
 async function adminOeffnen() {
