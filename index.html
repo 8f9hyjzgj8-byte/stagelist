@@ -54,6 +54,7 @@
         border-top: 1px solid var(--rand); color: var(--gedimmt); font-size: 14px; white-space: nowrap; overflow: hidden; }
     #unten b { color: var(--text); font-size: 15px; }
     #unten .mono { font-size: 13px; }
+    #notenschrift { padding: 3px; } #notenschrift button { min-width: 34px; padding: 3px 8px; font-weight: 700; }
 
     aside { grid-area: liste; display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--rand); }
     #app[data-bereich=setlisten] aside { border-right: 0; }
@@ -541,6 +542,8 @@
     <footer id="unten">
         <b id="stAnzahl"></b><span class="zusatz" id="stZusatz"></span><span class="mono zusatz" id="stDauer"></span>
         <span style="flex: 1;"></span>
+        <div class="reiter" id="notenschrift" role="group" aria-label="Notenschrift" title="Noten als H (deutsch) oder B (international) anzeigen, gilt nur in diesem Browser">
+            <button type="button" data-noten="H">H</button><button type="button" data-noten="B">B</button></div>
         <span id="wer"></span><span class="punkt" id="verbunden" title="Verbindung zum Server"></span>
     </footer>
 </div>
@@ -586,6 +589,8 @@ let sl = null;             // Kopie der gewählten Setliste, wird bearbeitet
 let slGewaehlt = null;     // Eintrag der Setliste, der rechts als Song zu sehen ist
 let vorschauArt = "beides";  // Songansicht im Planer: „beides“, „akkorde“ oder „text“
 try { vorschauArt = localStorage.getItem("planer-vorschau") || "beides"; } catch (e) {}
+let notenDeutsch = true;   // „H“ statt „B“ anzeigen; gespeichert wird immer „B“. Gilt je Browser, wie der Schalter in der App je Gerät.
+try { notenDeutsch = localStorage.getItem("notenschrift") !== "B"; } catch (e) {}
 let slNeu = false;
 const $ = id => document.getElementById(id);
 
@@ -1129,7 +1134,7 @@ function editorZeigen() {
 function tonartOptionen(gewaehlt, leer) {
     const liste = daten.tonarten.includes(gewaehlt) || !gewaehlt ? daten.tonarten : [gewaehlt, ...daten.tonarten];
     return `<option value="">${leer}</option>` +
-        liste.map(t => `<option${t === gewaehlt ? " selected" : ""}>${t}</option>`).join("");
+        liste.map(t => `<option value="${html(t)}"${t === gewaehlt ? " selected" : ""}>${html(Vorschau.tonartText(t))}</option>`).join("");
 }
 
 // Häufigkeit (Feld bewertung): 1 Selten, 2 Oft, 3 Immer. Hit-Faktor (Feld stellenwert): 1 Hit, 2 Megahit.
@@ -1588,12 +1593,12 @@ const Vorschau = (() => {
         const abstand = (b - a + 12) % 12;
         return abstand > 6 ? abstand - 12 : abstand;
     }
-    // Noten deutsch: „H“ statt „B“, „Bb“ bleibt „Bb“. Zwischen zwei Taktstrichen ist alles ein Akkord (`innen`).
+    // Noten deutsch (umschaltbar): „H“ statt „B“, „Bb“ bleibt „Bb“. Zwischen zwei Taktstrichen ist alles ein Akkord (`innen`).
     const ZUSATZ = /^(?:maj|min|dim|aug|sus|add|m|M|[0-9]|[#b+\-°()])*$/;
     function akkord(wort, schritte, mitB, innen) {
         const t = /^([A-G][#b]?)([a-zA-Z0-9+\-°()]*)(?:\/([A-G][#b]?))?$/.exec(wort);
         if (!t || (!innen && !ZUSATZ.test(t[2]))) return wort;
-        const deutsch = note => note === "B" ? "H" : note;
+        const deutsch = note => note === "B" && notenDeutsch ? "H" : note;
         const schieben = note => { const i = halbton(note); return deutsch(i < 0 || schritte % 12 === 0 ? note : (mitB ? BES : KREUZE)[(i + schritte % 12 + 12) % 12]); };
         return schieben(t[1]) + t[2] + (t[3] ? "/" + schieben(t[3]) : "");
     }
@@ -2277,6 +2282,31 @@ $("blatt").addEventListener("change", e => {
         });
     }
 });
+
+// MARK: Notenschrift H oder B
+
+function notenschriftZeigen() {
+    document.querySelectorAll("#notenschrift button").forEach(b => {
+        const an = (b.dataset.noten === "H") === notenDeutsch;
+        b.classList.toggle("an", an);
+        b.setAttribute("aria-pressed", an);
+    });
+}
+$("notenschrift").addEventListener("click", e => {
+    if (!e.target.dataset.noten) return;
+    notenDeutsch = e.target.dataset.noten === "H";
+    try { localStorage.setItem("notenschrift", notenDeutsch ? "H" : "B"); } catch (_) {}
+    notenschriftZeigen();
+    // Nur die Anzeige neu zeichnen; ungespeicherte Eingaben bleiben stehen.
+    if (auswahl) {
+        $("tonart").innerHTML = tonartOptionen(auswahl.tonart, "–");
+        saengerZeigen();
+        if (!imEditor) ansichtZeigen();
+    }
+    if (sl) setsZeigen();
+    listeZeigen();
+});
+notenschriftZeigen();
 
 // MARK: Hilfsfunktionen
 
