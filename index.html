@@ -898,12 +898,18 @@ function aufbauen() {
     filter.innerHTML = '<option value="">Alle Bands</option>' +
         daten.bands.map(b => `<option value="${b.id}">${html(b.name)}</option>`).join("");
     filter.value = daten.bands.some(b => b.id === gewaehlt) ? gewaehlt : "";
-    $("kuenstlerListe").innerHTML = [...new Set(daten.songs.map(s => s.kuenstler).filter(Boolean))]
-        .sort().map(k => `<option value="${html(k)}">`).join("");
+    $("kuenstlerListe").innerHTML = einmalig(daten.songs.flatMap(kuenstlerNamen).filter(Boolean))
+        .sort((a, b) => a.localeCompare(b, "de")).map(k => `<option value="${html(k)}">`).join("");
     listeZeigen();
 }
 
 // Erster Buchstabe für die Gruppen; Š, Č, Ž, Đ zählen zu S, C, Z, D.
+// Ein Duett („A, B“) zählt zu jedem seiner Künstler, nicht als Doppelname (wie in der App). [""] = ohne Künstler.
+const einmalig = namen => [...new Map([...namen].reverse().map(n => [n.toLowerCase(), n])).values()].reverse();
+function kuenstlerNamen(song) {
+    const namen = einmalig(String(song.kuenstler || "").split(",").map(n => n.trim()).filter(Boolean));
+    return namen.length ? namen : [""];
+}
 function anfang(text) {
     const b = String(text || "").trim().normalize("NFD").charAt(0).toUpperCase().replace("Đ", "D");
     return /[A-Z]/.test(b) ? b : "#";
@@ -945,9 +951,14 @@ function listeZeigen() {
     } else {
         // Künstler zum Aufklappen; „Ohne Künstler“ steht am Ende.
         const nachName = new Map();
-        for (const s of songs) { const k = s.kuenstler.trim(); if (!nachName.has(k)) nachName.set(k, []); nachName.get(k).push(s); }
+        const schreibweise = new Map();   // „Shakira“ und „shakira“ sind derselbe Künstler
+        for (const s of songs) for (const n of kuenstlerNamen(s)) {
+            const klein = n.toLowerCase();
+            if (!schreibweise.has(klein)) { schreibweise.set(klein, n); nachName.set(n, []); }
+            nachName.get(schreibweise.get(klein)).push(s);
+        }
         for (const name of [...nachName.keys()].sort((a, b) => !a - !b || a.localeCompare(b, "de"))) {
-            const liste = nachName.get(name), auf = offenerKuenstler === name;
+            const liste = nachName.get(name), auf = offenerKuenstler !== null && offenerKuenstler.toLowerCase() === name.toLowerCase();
             dazu(name ? anfang(name) : "ohne", `<button type="button" class="kuenstler${auf ? " auf" : ""}" data-kuenstler="${html(name)}">
                 <i>›</i><b>${html(name || "Ohne Künstler")}</b><span>${liste.length === 1 ? "1 Song" : liste.length + " Songs"}</span></button>` + (auf ? liste.map(zeile).join("") : ""));
         }
@@ -982,7 +993,7 @@ function statusZeigen() {
 $("liste").addEventListener("click", e => {
     const kuenstler = e.target.closest("[data-kuenstler]");
     if (kuenstler) {
-        offenerKuenstler = offenerKuenstler === kuenstler.dataset.kuenstler ? null : kuenstler.dataset.kuenstler;
+        offenerKuenstler = kuenstler.classList.contains("auf") ? null : kuenstler.dataset.kuenstler;
         return listeZeigen();
     }
     const eintrag = e.target.closest(".eintrag");
@@ -996,7 +1007,7 @@ $("sortierung").addEventListener("click", e => {
     if (!e.target.dataset.sortierung) return;
     sortierung = e.target.dataset.sortierung;
     document.querySelectorAll("#sortierung button").forEach(b => b.classList.toggle("an", b.dataset.sortierung === sortierung));
-    if (auswahl) offenerKuenstler = auswahl.kuenstler.trim();
+    if (auswahl) offenerKuenstler = kuenstlerNamen(auswahl)[0];
     $("liste").scrollTop = 0;
     listeZeigen();
     const aktiv = $("liste").querySelector(".aktiv");
@@ -2737,8 +2748,10 @@ markieren(false);
     feld.setAttribute("autocomplete", "off");
     feld.parentElement.style.position = "relative";
     feld.parentElement.appendChild(liste);
+    // Bei Duetten („A, B“) wird der Name nach dem letzten Komma vervollständigt.
+    const davor = () => feld.value.slice(0, feld.value.lastIndexOf(",") + 1);
     function zeigen() {
-        const q = feld.value.trim().toLowerCase();
+        const q = feld.value.slice(davor().length).trim().toLowerCase();
         const treffer = !q ? [] : [...$("kuenstlerListe").options].map(o => o.value)
             .filter(n => n.toLowerCase().includes(q) && n.toLowerCase() !== q)
             .sort((a, b) => a.toLowerCase().indexOf(q) - b.toLowerCase().indexOf(q) || a.localeCompare(b, "de"))
@@ -2760,7 +2773,7 @@ markieren(false);
         const knopf = e.target.closest("button");
         if (!knopf) return;
         e.preventDefault();
-        feld.value = knopf.textContent;
+        feld.value = (davor() ? davor() + " " : "") + knopf.textContent;
         feld.dispatchEvent(new Event("input", { bubbles: true }));
         liste.hidden = true;
     });
