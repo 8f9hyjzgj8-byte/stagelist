@@ -286,6 +286,7 @@
     .medleymarke { padding: 4px 14px; border-top: 1px solid var(--rand); border-left: 2px solid var(--text); font-size: 11px; font-weight: 800; letter-spacing: 1px; }
     .medleymarke.ende { border-top: 0; }
     /* Songansicht rechts */
+    .vtrenner { height: 1px; margin: 30px 0 26px; background: var(--rand); }
     .vleer { color: var(--gedimmt); text-align: center; padding-top: 120px; }
     .vkopf { position: sticky; top: 0; z-index: 1; background: #0F1117; padding: 4px 0 10px; border-bottom: 1px solid var(--rand); margin-bottom: 14px; }
     .vkopf .oben { display: flex; align-items: center; gap: 14px; }
@@ -1689,19 +1690,11 @@ const Vorschau = (() => {
             + (a.hinweis ? "<small>" + html(a.hinweis) + "</small>" : "") + (leer ? "" : '<span class="linie"></span>') + "</h3>"
             + (leer ? "" : '<pre class="akk">' + akkordeHTML(a.akkorde, schritte, mitB) + "</pre>") + "</div>";
     }
-    // Text und Akkorde abwechselnd: Strofa zu Strofa, Refren zu Refren; die Akkorde geben die Reihenfolge vor.
+    // Erst alle Akkorde, darunter der ganze Text.
     function beides(s, schritte, mitB) {
-        const bloecke = textBloecke(s.text), abschnitte = s.abschnitte || [], arten = abschnitte.map(a => schluessel(artVon(a).name));
-        const texte = {};
-        bloecke.forEach(b => { if (b.titel) (texte[schluessel(b.titel)] ||= []).push(b); });
-        const verwendet = {}, benutzt = new Set(); let aus = "";
-        abschnitte.forEach((a, i) => {
-            const liste = texte[arten[i]] || [], n = verwendet[arten[i]] || 0;
-            aus += akkordBlock(a, schritte, mitB);
-            if (n < liste.length) { aus += textBlock(liste[n]); benutzt.add(liste[n]); verwendet[arten[i]] = n + 1; }
-        });
-        bloecke.forEach(b => { if (!benutzt.has(b) && (b.text || b.titel)) aus += textBlock(b); });
-        return aus;
+        const akkorde = (s.abschnitte || []).map(a => akkordBlock(a, schritte, mitB)).join("");
+        const text = textBloecke(s.text).map(textBlock).join("");
+        return akkorde + (akkorde && text ? '<div class="vtrenner"></div>' : "") + text;
     }
     function songHTML(s, e, bandID, art) {
         const tonart = e.tonart || s.tonart || "", schritte = halbtoene(s.tonart || "", e.tonart), mitB = B_TONARTEN.has(tonart);
