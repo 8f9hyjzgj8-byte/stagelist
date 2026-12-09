@@ -1143,8 +1143,15 @@ function editorZeigen() {
     listeZeigen();
 }
 
-function tonartOptionen(gewaehlt, leer) {
-    const liste = daten.tonarten.includes(gewaehlt) || !gewaehlt ? daten.tonarten : [gewaehlt, ...daten.tonarten];
+// Tonarten für einen Sänger oder eine Setliste: Ein Moll-Song bleibt in Moll, ein Dur-Song in Dur.
+// Ohne Tonart am Song stehen alle zur Wahl; eine schon gespeicherte andere Tonart bleibt sichtbar.
+const inMoll = t => /^[A-G][#b]?m$/.test(t);
+function passendeTonarten(songTonart, gewaehlt) {
+    const liste = songTonart ? daten.tonarten.filter(t => inMoll(t) === inMoll(songTonart)) : daten.tonarten;
+    return gewaehlt && !liste.includes(gewaehlt) ? [gewaehlt, ...liste] : liste;
+}
+function tonartOptionen(gewaehlt, leer, songTonart) {
+    const liste = passendeTonarten(songTonart, gewaehlt);
     return `<option value="">${leer}</option>` +
         liste.map(t => `<option value="${html(t)}"${t === gewaehlt ? " selected" : ""}>${html(Vorschau.tonartText(t))}</option>`).join("");
 }
@@ -1226,7 +1233,7 @@ function saengerZeigen() {
             <input type="checkbox" ${tag ? "checked" : ""}>
             <span class="punkt" style="background: ${farben[s.farbe]}"></span>
             <span class="n">${html(s.name)}${s.geschlecht ? ` <span style="color: var(--gedimmt)">${s.geschlecht.toUpperCase()}</span>` : ""}</span>
-            <select ${tag ? "" : "disabled"}>${tonartOptionen(tag && tag.tonart || "", "wie Song")}</select>
+            <select ${tag ? "" : "disabled"}>${tonartOptionen(tag && tag.tonart || "", "wie Song", auswahl.tonart)}</select>
         </div>`;
     }).join("") || '<span class="hilfe">Noch keine Sänger angelegt.</span>';
 }
@@ -1301,6 +1308,14 @@ for (const [id, feld] of [["titel", "titel"], ["kuenstler", "kuenstler"], ["takt
     $(id).addEventListener("input", () => {
         auswahl[feld] = $(id).value;
         if (feld === "titel") $("ueberschrift").textContent = auswahl.titel || "Neuer Song";
+        if (feld === "tonart") {
+            // Wechselt der Song zwischen Dur und Moll, wechseln die eigenen Tonarten der Sänger mit (gleicher Grundton).
+            for (const t of auswahl.saenger) if (t.tonart && auswahl.tonart && inMoll(t.tonart) !== inMoll(auswahl.tonart)) {
+                const i = TONARTEN.indexOf(t.tonart);
+                if (i >= 0) t.tonart = TONARTEN[(i + 12) % 24];
+            }
+            saengerZeigen();
+        }
         markieren(true);
     });
 }
@@ -1538,7 +1553,7 @@ function zeileHTML(e, k, n, saenger) {
             </select>
             <select data-feld="tonart" title="Tonart in dieser Setliste">
                 <option value="">${song.tonart ? "Orig. " + html(Vorschau.tonartText(song.tonart)) : "Original"}</option>
-                ${daten.tonarten.map(t => `<option value="${t}"${t === e.tonart ? " selected" : ""}>${Vorschau.tonartText(t)}</option>`).join("")}
+                ${passendeTonarten(song.tonart, e.tonart).map(t => `<option value="${html(t)}"${t === e.tonart ? " selected" : ""}>${html(Vorschau.tonartText(t))}</option>`).join("")}
             </select>
             <select data-feld="modus" title="Modus">
                 ${["", "P", "1", "2"].map(m => `<option value="${m}"${(e.modus || "") === m ? " selected" : ""}>${m || "–"}</option>`).join("")}
@@ -2052,7 +2067,7 @@ function mitOffenen(song) {
 
 // Tonart des Sängers direkt in der Zeile. Die Namen wie in der App (H statt B).
 function tonartWahl(song, tonart) {
-    const liste = tonart && !daten.tonarten.includes(tonart) ? [tonart, ...daten.tonarten] : daten.tonarten;
+    const liste = passendeTonarten(song.tonart, tonart);
     return `<select title="Tonart dieses Sängers" aria-label="Tonart für ${html(song.titel)}"><option value="">wie Original</option>` +
         liste.map(t => `<option value="${html(t)}"${t === tonart ? " selected" : ""}>${html(Vorschau.tonartText(t))}</option>`).join("") + "</select>";
 }
