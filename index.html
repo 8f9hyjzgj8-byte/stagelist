@@ -130,13 +130,21 @@
     .farbwahl button { width: 32px; height: 32px; border-radius: 50%; border: 3px solid transparent; }
     .farbwahl button.an { border-color: #fff; }
     .farbwahl input[type=color] { width: 52px; height: 34px; padding: 2px; border: 1px solid var(--rand); border-radius: 10px; background: var(--karte-hoch); }
-    .bsongkopf { display: flex; align-items: center; gap: 10px; margin: 22px 0 8px; }
+    #blatt .fenster.gross { width: min(900px, 96vw); height: 94vh; }
+    #blatt summary { cursor: pointer; padding: 4px 0; color: var(--gedimmt); font-weight: 600; }
+    #blatt details[open] summary { margin-bottom: 12px; }
+    .bsongkopf { position: sticky; top: -16px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0 4px; padding: 10px 0; background: var(--leiste); }
+    .bsongkopf input { flex: 1; min-width: 150px; } .bsongkopf select { width: 150px; }
     .bsongkopf .reiter { flex: none; } .bsongkopf .reiter button { padding: 5px 14px; }
     .bsong { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--rand); cursor: pointer; }
     .bsong:hover { background: var(--karte); }
-    .bsong.wartet { opacity: .5; pointer-events: none; }
+    .bsong.an { background: color-mix(in srgb, var(--gruen) 9%, transparent); }
+    .bsong .original { font: 13px var(--mono); color: var(--gedimmt); white-space: nowrap; }
     .bsong .mitte { flex: 1; min-width: 0; } .bsong .mitte b { display: block; } .bsong .mitte span { font-size: 13px; color: var(--gedimmt); }
-    .bsong select { width: 106px; padding: 4px 6px; }
+    .bsong select { width: 132px; padding: 6px 8px; }
+    .bsong .original i { font-style: normal; }
+    @media (max-width: 600px) { .bsong .original i { display: none; } .bsong select { width: 96px; } .bsong { gap: 8px; } }
+    .bsong:not(.an) select { color: var(--gedimmt); }
     .bsong .wahl { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border: 2px solid var(--gedimmt); border-radius: 50%; color: #000; font-weight: 800; font-size: 14px; }
     .bsong .wahl.an { background: var(--text); border-color: var(--text); }
 
@@ -651,13 +659,15 @@ const SPALTEN = "id,art,band_ids,inhalt,geloescht,version,aenderung_nr";
 const kennung = id => String(id).toLowerCase();
 
 async function allesLaden() {
-    roh.clear();
+    const zeilen = [];
     let nummer = 0;
     while (true) {
         const seite = await server("GET", `/rest/v1/datensatz?select=${SPALTEN}&aenderung_nr=gt.${nummer}&order=aenderung_nr.asc&limit=${SEITE}`);
-        for (const zeile of seite) { roh.set(kennung(zeile.id), zeile); nummer = zeile.aenderung_nr; }
+        for (const zeile of seite) { zeilen.push(zeile); nummer = zeile.aenderung_nr; }
         if (seite.length < SEITE) break;
     }
+    roh.clear();
+    for (const zeile of zeilen) roh.set(kennung(zeile.id), zeile);
     return datenBauen();
 }
 
@@ -846,6 +856,7 @@ async function starten() {
 
 /// Fragt regelmäßig, ob jemand anderes etwas geändert hat.
 async function abgleichen() {
+    if (zuordnungen.size) return;   // Eigene Zuordnungen werden gerade gespeichert.
     try {
         const { stand } = await api("GET", "stand");
         $("verbunden").classList.remove("weg");
@@ -1331,7 +1342,7 @@ document.addEventListener("keydown", e => {
     if (e.key === "Escape" && $("auswahl").classList.contains("offen")) auswahlSchliessen();
     if (e.key === "Escape" && blatt) blattSchliessen();
 });
-window.addEventListener("beforeunload", e => { if (geaendert || (blatt && blatt.geaendert)) e.preventDefault(); });
+window.addEventListener("beforeunload", e => { if (geaendert || zuordnungen.size || (blatt && blatt.geaendert)) e.preventDefault(); });
 
 $("loeschen").addEventListener("click", async () => {
     if (istNeu) { geaendert = false; return schliessen(); }
@@ -1927,7 +1938,9 @@ const VERWALTEN = {
     rhythmus: { art: "merkmal", titel: "Rhythmus", neu: "Neuer Rhythmus", einzahl: "Rhythmus" }
 };
 let vTab = "band";
-let blatt = null;   // geöffnetes Blatt: { tab, inhalt, version, neu, geaendert, suche, alle }
+const SCHRITT = 120;   // so viele Songs zeichnet das Blatt auf einmal, beim Rollen kommen mehr
+// geöffnetes Blatt: { tab, inhalt, version, neu, geaendert, suche, band, zeigen („an“, „offen“, „alle“), anzahl, angaben }
+let blatt = null;
 
 const verwaltet = tab => tab === "band" ? daten.bands : tab === "saenger" ? daten.saenger : daten.merkmale.filter(m => m.kategorie === tab);
 function hatSong(tab, id, song) {
@@ -1968,7 +1981,8 @@ function blattOeffnen(id) {
         : vTab === "saenger" ? { name: "", rolle: "", farbe: "koralle", archiviert: false }
         : { kategorie: vTab, name: "" };
     blatt = { tab: vTab, inhalt: alt ? structuredClone(alt.inhalt) : { id: uuid(), ...leer }, version: alt ? alt.version : "",
-              neu: !alt, geaendert: false, suche: "", alle: false };
+              neu: !alt, geaendert: false, suche: "", band: "", anzahl: SCHRITT,
+              zeigen: alt && songAnzahl(vTab, id) ? "an" : "alle", angaben: vTab !== "saenger" || !alt };
     blattZeigen();
     $("blatt").classList.add("offen");
     if (!alt) $("bName").focus();
@@ -1978,6 +1992,7 @@ function blattSchliessen(ohneFrage = false) {
     if (!ohneFrage && blatt.geaendert && !confirm("Ungespeicherte Änderungen verwerfen?")) return;
     blatt = null;
     $("blatt").classList.remove("offen");
+    listeZeigen();
 }
 
 function blattZeigen() {
@@ -1993,37 +2008,92 @@ function blattZeigen() {
         <input type="color" id="bGenreFarbe" value="#${/^[0-9a-f]{6}$/i.test(x.farbeHex || "") ? x.farbeHex : "FFFFFF"}">
         <span>${x.farbeHex ? "" : "keine Farbe gewählt"}</span>
         ${x.farbeHex ? '<button type="button" data-aktion="keineFarbe" class="knopf klein" style="width: auto; height: auto; border: 1px solid var(--rand); border-radius: 10px;">Keine Farbe</button>' : ""}</div></div>`;
+    $("blattFenster").classList.toggle("gross", tab === "saenger" && !neu);
     $("blattFenster").innerHTML = `
         <div class="bkopf"><button class="knopf" data-aktion="zu">Schließen</button>
             <b>${html(neu ? v.neu : x.name)}</b>
             <button class="knopf haupt" data-aktion="speichern" id="bSpeichern"${blatt.geaendert ? "" : " disabled"}>Speichern</button></div>
-        <div class="binhalt"><p id="bFehler" role="alert"></p><div class="bfelder">
+        <div class="binhalt"><p id="bFehler" role="alert"></p>
+            <details id="bAngaben"${blatt.angaben ? " open" : ""}><summary${tab === "saenger" && !neu ? "" : " hidden"}>Angaben: Name, Stimme, Rolle, Farbe, Archiv</summary><div class="bfelder">
             <label class="feld">Name <input type="text" id="bName" value="${html(x.name)}" autocomplete="off"></label>
             ${tab === "saenger" ? saenger : ""}${tab === "band" || tab === "saenger" ? farbe : ""}${tab === "genre" ? genre : ""}
             ${tab === "saenger" ? `<label class="haken"><input type="checkbox" id="bArchiv"${x.archiviert ? " checked" : ""}> Archiviert (nicht mehr dabei, Zuordnungen bleiben erhalten)</label>` : ""}
             ${neu ? "" : `<div><button class="knopf gefahr" data-aktion="loeschen" id="bLoeschen">${v.einzahl} löschen</button></div>`}
-        </div>
-        ${neu ? '<p class="hilfe">Nach dem Speichern kannst du hier gleich Songs zuweisen.</p>' : `
+        </div></details>
+        ${neu ? '<p class="hilfe">Nach dem Speichern erscheint hier die Songliste zum Zuweisen.</p>' : `
             <div class="bsongkopf"><input type="search" id="bSuche" placeholder="Titel oder Künstler" value="${html(blatt.suche)}">
-                <div class="reiter"><button type="button" data-alle="0">Zugewiesen</button><button type="button" data-alle="1">Alle</button></div></div>
+                ${tab === "band" ? "" : `<select id="bBand" aria-label="Songs einer Band"><option value="">Alle Bands</option>${daten.bands.map(b =>
+                    `<option value="${b.id}"${b.id === blatt.band ? " selected" : ""}>${html(b.name)}</option>`).join("")}</select>`}
+                <div class="reiter">${[["an", "Zugewiesen"], ["offen", "Offen"], ["alle", "Alle"]].map(([wert, name]) =>
+                    `<button type="button" data-zeigen="${wert}">${name}</button>`).join("")}</div></div>
             <div class="hilfe" id="bAnzahl"></div><div id="bSongs"></div>`}</div>`;
     if (!neu) blattSongsZeigen();
 }
 
-function blattSongsZeigen() {
-    if (!blatt || blatt.neu || !$("bSongs")) return;
-    const { tab, inhalt: x } = blatt, suche = blatt.suche.trim().toLowerCase();
-    document.querySelectorAll("#blatt [data-alle]").forEach(b => b.classList.toggle("an", (b.dataset.alle === "1") === blatt.alle));
-    const liste = daten.songs.filter(s => blatt.alle || hatSong(tab, x.id, s))
+// Zuordnungen werden sofort gezeigt und nacheinander im Hintergrund gespeichert: So geht man zügig durch die Liste.
+const zuordnungen = new Map();   // Song-ID → noch nicht gespeicherte Änderungen (Funktionen)
+let kette = Promise.resolve();
+function mitOffenen(song) {
+    const offen = zuordnungen.get(song.id);
+    if (!offen) return song;
+    const kopie = structuredClone(song);
+    offen.forEach(aendern => aendern(kopie));
+    return kopie;
+}
+
+// Tonart des Sängers direkt in der Zeile. Die Namen wie in der App (H statt B).
+function tonartWahl(song, tonart) {
+    const liste = tonart && !daten.tonarten.includes(tonart) ? [tonart, ...daten.tonarten] : daten.tonarten;
+    return `<select title="Tonart dieses Sängers" aria-label="Tonart für ${html(song.titel)}"><option value="">wie Original</option>` +
+        liste.map(t => `<option value="${html(t)}"${t === tonart ? " selected" : ""}>${html(Vorschau.tonartText(t))}</option>`).join("") + "</select>";
+}
+
+function blattZeile(roher) {
+    const { tab, inhalt: x } = blatt, s = mitOffenen(roher), an = hatSong(tab, x.id, s);
+    const tag = tab === "saenger" && s.saenger.find(t => t.saengerID === x.id);
+    return `<div class="bsong${an ? " an" : ""}" data-id="${s.id}" role="checkbox" aria-checked="${an}" aria-label="${html(s.titel)}" tabindex="0">
+        <span class="wahl${an ? " an" : ""}">${an ? "✓" : ""}</span>
+        <div class="mitte"><b>${html(s.titel)}</b><span>${html(s.kuenstler)}</span></div>
+        ${tab === "saenger" ? `<span class="original">${s.tonart ? "<i>Original </i>" + html(Vorschau.tonartText(s.tonart)) : ""}</span>${tonartWahl(s, tag ? tag.tonart : null)}` : ""}</div>`;
+}
+
+function blattListe() {
+    const { tab, inhalt: x, zeigen, band } = blatt, suche = blatt.suche.trim().toLowerCase();
+    return daten.songs.filter(s => zeigen === "alle" || hatSong(tab, x.id, mitOffenen(s)) === (zeigen === "an"))
+        .filter(s => !band || s.bandIDs.includes(band))
         .filter(s => !suche || (s.titel + " " + s.kuenstler).toLowerCase().includes(suche))
         .sort((a, b) => a.titel.localeCompare(b.titel, "de"));
-    $("bAnzahl").textContent = `${zahl(songAnzahl(tab, x.id))} von ${songsText(daten.songs.length)} zugewiesen. Antippen weist zu oder nimmt weg und speichert sofort.`;
-    $("bSongs").innerHTML = liste.map(s => {
-        const an = hatSong(tab, x.id, s), tag = tab === "saenger" && s.saenger.find(t => t.saengerID === x.id);
-        return `<div class="bsong" data-id="${s.id}" role="checkbox" aria-checked="${an}" tabindex="0"><div class="mitte"><b>${html(s.titel)}</b><span>${html(s.kuenstler)}</span></div>
-            ${tag ? `<select title="Eigene Tonart des Sängers">${tonartOptionen(tag.tonart || "", "wie Song")}</select>` : ""}
-            <span class="wahl${an ? " an" : ""}">${an ? "✓" : ""}</span></div>`;
-    }).join("") || `<p class="hilfe">${suche ? "Keine Treffer." : "Noch keine Songs zugewiesen. Unter „Alle“ findest du alle Songs."}</p>`;
+}
+
+function blattSongsZeigen() {
+    if (!blatt || blatt.neu || !$("bSongs")) return;
+    document.querySelectorAll("#blatt [data-zeigen]").forEach(b => b.classList.toggle("an", b.dataset.zeigen === blatt.zeigen));
+    blatt.liste = blattListe();
+    $("bSongs").innerHTML = blatt.liste.slice(0, blatt.anzahl).map(blattZeile).join("")
+        || `<p class="hilfe">${blatt.suche || blatt.band ? "Keine Treffer." : blatt.zeigen === "offen" ? "Alle Songs sind zugewiesen." : "Noch keine Songs zugewiesen. Unter „Alle“ findest du alle Songs."}</p>`;
+    blattStand();
+}
+function blattNeuFiltern() {
+    blatt.anzahl = SCHRITT;
+    blattSongsZeigen();
+}
+
+// Zahl der Songs und ob schon alles gespeichert ist.
+function blattStand() {
+    if (!blatt || !$("bAnzahl")) return;
+    const { tab, inhalt: x } = blatt;
+    const n = daten.songs.filter(s => hatSong(tab, x.id, mitOffenen(s))).length;
+    $("bAnzahl").textContent = `${songsText(n)} zugewiesen · ` + (zuordnungen.size ? "speichert …" : "alles gespeichert ✓")
+        + (tab === "saenger" ? " · Song anklicken = kann er singen. Tonart wählen hakt den Song gleich mit an." : " · Song anklicken weist zu oder nimmt weg.");
+}
+
+function zeileErneuern(id) {
+    const alt = blatt && $("bSongs") && $("bSongs").querySelector(`[data-id="${id}"]`), song = songVon(id);
+    if (!alt || !song) return;
+    const fokus = alt.contains(document.activeElement) && document.activeElement.tagName;
+    alt.outerHTML = blattZeile(song);
+    const neu = $("bSongs").querySelector(`[data-id="${id}"]`);
+    if (fokus) (fokus === "SELECT" ? neu.querySelector("select") : neu).focus({ preventScroll: true });
 }
 
 function blattGeaendert(neuZeichnen = false) {
@@ -2032,30 +2102,45 @@ function blattGeaendert(neuZeichnen = false) {
     if (neuZeichnen) blattZeigen(); else $("bSpeichern").disabled = false;
 }
 
-/// Ändert die Zuordnung eines Songs und speichert sofort (wie das Häkchen in der App).
-async function zuordnen(zeile, aendern) {
-    const song = songVon(zeile.dataset.id);
-    if (!song || zeile.classList.contains("wartet")) return;
-    const kopie = structuredClone(song);
-    aendern(kopie);
-    zeile.classList.add("wartet");
+/// Ändert die Zuordnung eines Songs: sofort sichtbar, gespeichert wird im Hintergrund.
+function zuordnen(id, aendern) {
+    if (!songVon(id)) return;
+    zuordnungen.set(id, [...(zuordnungen.get(id) || []), aendern]);
     $("bFehler").textContent = "";
-    let fehlerText = "";
-    try {
-        const antwort = await api("PUT", "songs/" + song.id, { song: kopie, version: song.version });
-        daten.songs[daten.songs.findIndex(s => s.id === song.id)] = antwort.song;
-        daten.stand = antwort.stand;
-    } catch (fehler) {
-        fehlerText = fehler.message;
-        if (fehler.status === 409) {
-            daten = await api("GET", "daten").catch(() => daten);
-            fehlerText = `„${song.titel}“ wurde gerade von jemand anderem geändert. Bitte noch einmal antippen.`;
+    zeileErneuern(id);
+    blattStand();
+    kette = kette.then(() => zuordnungSpeichern(id));
+}
+async function zuordnungSpeichern(id) {
+    const offen = zuordnungen.get(id);
+    if (!offen) return;   // schon mit einer früheren Änderung desselben Songs gespeichert
+    const anzahl = offen.length;
+    let text = "";
+    for (let versuch = 0; ; versuch++) {
+        const song = songVon(id);
+        if (!song) { text = "Ein Song wurde inzwischen gelöscht."; break; }
+        const kopie = structuredClone(song);
+        offen.slice(0, anzahl).forEach(aendern => aendern(kopie));
+        try {
+            const antwort = await api("PUT", "songs/" + id, { song: kopie, version: song.version });
+            daten.songs[daten.songs.findIndex(s => s.id === id)] = antwort.song;
+            daten.stand = antwort.stand;
+            break;
+        } catch (fehler) {
+            // Jemand anderes hat den Song geändert: neuesten Stand holen und unsere Zuordnung darauf setzen.
+            if (fehler.status === 409 && versuch < 3) { try { daten = await api("GET", "daten"); continue; } catch (_) {} }
+            text = `„${song.titel}“ wurde nicht gespeichert (${fehler.status ? fehler.message : "keine Verbindung"}). Bitte noch einmal anklicken.`;
+            break;
         }
     }
-    listeZeigen();
-    if (!blatt) return;
-    $("bFehler").textContent = fehlerText;
-    blattSongsZeigen();
+    const rest = (zuordnungen.get(id) || []).slice(anzahl);
+    if (rest.length && !text) zuordnungen.set(id, rest); else zuordnungen.delete(id);
+    if (text) {
+        zeileErneuern(id);
+        if (blatt) $("bFehler").textContent = text; else alert(text);
+    }
+    blattStand();
+    if (!zuordnungen.size && modus === "verwalten") listeZeigen();
 }
 
 async function blattSpeichern(erzwingen = false) {
@@ -2076,7 +2161,7 @@ async function blattSpeichern(erzwingen = false) {
         if (blatt !== aktuell) return;
         // Ein neuer Eintrag bleibt offen, damit man gleich Songs zuweisen kann; eine Änderung ist fertig.
         if (!aktuell.neu) return blattSchliessen(true);
-        Object.assign(aktuell, { inhalt: structuredClone(zeile.inhalt), version: zeile.version, neu: false, geaendert: false, alle: true });
+        Object.assign(aktuell, { inhalt: structuredClone(zeile.inhalt), version: zeile.version, neu: false, geaendert: false, zeigen: "alle", angaben: tab !== "saenger" });
         blattZeigen();
     } catch (fehler) {
         aktuell.laeuft = false;
@@ -2100,6 +2185,7 @@ async function blattLoeschen() {
     $("bLoeschen").disabled = true;
     $("bLoeschen").textContent = "Wird gelöscht …";
     try {
+        await kette;
         // Frischer Stand, damit niemandes neueste Änderung an einem Song verloren geht.
         await allesLaden();
         await zeileLoeschen(x.id);
@@ -2137,27 +2223,39 @@ $("blatt").addEventListener("click", e => {
     if (e.target === $("blatt")) return blattSchliessen();
     const knopf = e.target.closest("button");
     if (knopf) {
-        const { aktion, farbe, stimme, alle } = knopf.dataset;
+        const { aktion, farbe, stimme, zeigen } = knopf.dataset;
         if (aktion === "zu") blattSchliessen();
         else if (aktion === "speichern") blattSpeichern();
         else if (aktion === "loeschen") blattLoeschen();
         else if (aktion === "keineFarbe") { delete blatt.inhalt.farbeHex; blattGeaendert(true); }
         else if (farbe) { blatt.inhalt.farbe = farbe; blattGeaendert(true); }
         else if (stimme) { blatt.inhalt.geschlecht = stimme; blattGeaendert(true); }
-        else if (alle) { blatt.alle = alle === "1"; blattSongsZeigen(); }
+        else if (zeigen) { blatt.zeigen = zeigen; blattNeuFiltern(); }
         return;
     }
     const zeile = e.target.closest(".bsong");
     if (zeile && e.target.tagName !== "SELECT" && e.target.tagName !== "OPTION") zuordnungUmschalten(zeile);
 });
 function zuordnungUmschalten(zeile) {
-    const { tab, inhalt: x } = blatt;
-    zuordnen(zeile, s => {
-        if (tab === "band") s.bandIDs = umschalten(s.bandIDs, x.id);
-        else if (tab === "saenger") s.saenger = hatSong(tab, x.id, s) ? s.saenger.filter(t => t.saengerID !== x.id) : [...s.saenger, { saengerID: x.id, tonart: null }];
-        else s.merkmalIDs = umschalten(s.merkmalIDs, x.id);
+    const { tab, inhalt: { id } } = blatt, an = !hatSong(tab, id, mitOffenen(songVon(zeile.dataset.id)));
+    const setze = liste => [...liste.filter(x => x !== id), ...(an ? [id] : [])];
+    zuordnen(zeile.dataset.id, s => {
+        if (tab === "band") s.bandIDs = setze(s.bandIDs);
+        else if (tab === "saenger") {
+            if (!an) s.saenger = s.saenger.filter(t => t.saengerID !== id);
+            else if (!hatSong(tab, id, s)) s.saenger = [...s.saenger, { saengerID: id, tonart: null }];
+        } else s.merkmalIDs = setze(s.merkmalIDs);
     });
 }
+// Beim Rollen weitere Songs nachladen; „toggle“ merkt sich, ob die Angaben offen sind.
+$("blatt").addEventListener("scroll", e => {
+    const feld = e.target;
+    if (!blatt || !blatt.liste || !feld.classList || !feld.classList.contains("binhalt") || blatt.anzahl >= blatt.liste.length) return;
+    if (feld.scrollTop + feld.clientHeight < feld.scrollHeight - 600) return;
+    $("bSongs").insertAdjacentHTML("beforeend", blatt.liste.slice(blatt.anzahl, blatt.anzahl + SCHRITT).map(s => blattZeile(songVon(s.id) || s)).join(""));
+    blatt.anzahl += SCHRITT;
+}, true);
+$("blatt").addEventListener("toggle", e => { if (blatt && e.target.id === "bAngaben") blatt.angaben = e.target.open; }, true);
 $("blatt").addEventListener("keydown", e => {
     if ((e.key === " " || e.key === "Enter") && e.target.classList.contains("bsong")) { e.preventDefault(); zuordnungUmschalten(e.target); }
     else if (e.key === "Enter" && (e.target.id === "bName" || e.target.id === "bRolle")) blattSpeichern();
@@ -2165,14 +2263,18 @@ $("blatt").addEventListener("keydown", e => {
 $("blatt").addEventListener("input", e => {
     if (e.target.id === "bName") { blatt.inhalt.name = e.target.value; blattGeaendert(); }
     else if (e.target.id === "bRolle") { blatt.inhalt.rolle = e.target.value; blattGeaendert(); }
-    else if (e.target.id === "bSuche") { blatt.suche = e.target.value; blattSongsZeigen(); }
+    else if (e.target.id === "bSuche") { blatt.suche = e.target.value; blattNeuFiltern(); }
 });
 $("blatt").addEventListener("change", e => {
     if (e.target.id === "bArchiv") { blatt.inhalt.archiviert = e.target.checked; blattGeaendert(); }
     else if (e.target.id === "bGenreFarbe") { blatt.inhalt.farbeHex = e.target.value.slice(1).toUpperCase(); blattGeaendert(true); }
+    else if (e.target.id === "bBand") { blatt.band = e.target.value; blattNeuFiltern(); }
     else if (e.target.closest(".bsong")) {
         const id = blatt.inhalt.id, wert = e.target.value || null;
-        zuordnen(e.target.closest(".bsong"), s => { s.saenger.find(t => t.saengerID === id).tonart = wert; });
+        zuordnen(e.target.closest(".bsong").dataset.id, s => {
+            const tag = s.saenger.find(t => t.saengerID === id);
+            if (tag) tag.tonart = wert; else s.saenger = [...s.saenger, { saengerID: id, tonart: wert }];
+        });
     }
 });
 
