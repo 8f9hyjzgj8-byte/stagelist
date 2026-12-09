@@ -27,37 +27,138 @@
     #anmeldung p { margin: 0 0 20px; color: var(--gedimmt); }
     #anmeldung input { width: 100%; margin-bottom: 10px; }
 
-    /* Aufbau */
-    #app { display: none; height: 100%; grid-template-columns: 340px 1fr; }
+    /* Aufbau wie in der App: oben der Balken mit den Bereichen, unten die Statuszeile, dazwischen Liste und Inhalt.
+       Jeder Bereich hat seine Farbe: Songs orange, Setlisten blau, Verwalten neutral. */
+    #app { display: none; height: 100%; --bereich: var(--gelb); grid-template: 56px minmax(0, 1fr) 52px / 372px minmax(0, 1fr);
+        grid-template-areas: "oben oben" "liste inhalt" "unten unten";
+        background: linear-gradient(color-mix(in srgb, var(--bereich) 15%, transparent), color-mix(in srgb, var(--bereich) 4%, transparent) 55%, transparent) var(--hg); }
     #app.offen { display: grid; }
-    aside { background: var(--leiste); border-right: 1px solid var(--rand); display: flex;
-        flex-direction: column; min-height: 0; }
-    .kopf { padding: 16px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--rand); }
-    .kopf h1 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
-    .punkt { width: 9px; height: 9px; border-radius: 50%; background: var(--gruen); display: inline-block; }
-    .punkt.weg { background: var(--rot); }
-    #liste { overflow-y: auto; flex: 1; padding: 6px 8px 20px; }
-    .eintrag { padding: 9px 10px; border-radius: 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
-    .eintrag:hover { background: var(--karte); }
-    .eintrag.aktiv { background: var(--karte-hoch); }
-    .eintrag .t { font-weight: 600; }
-    .eintrag .k { color: var(--gedimmt); font-size: 13px; }
-    .eintrag .ton { font: 13px var(--mono); color: var(--gedimmt); white-space: nowrap; }
-    .anzahl { color: var(--gedimmt); font-size: 13px; padding: 4px 10px; }
+    #app[data-bereich=setlisten] { --bereich: var(--blau); }
+    #app[data-bereich=verwalten] { --bereich: transparent; }
+    /* Setlisten: erst die Liste über die ganze Breite, dann die geöffnete Setliste über die ganze Breite. */
+    #app[data-bereich=setlisten], #app[data-bereich=verwalten] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "oben" "inhalt" "unten"; }
+    #app[data-bereich=setlisten]:not(.detail) { grid-template-areas: "oben" "liste" "unten"; }
+    #app[data-bereich=setlisten]:not(.detail) main, #app[data-bereich=setlisten].detail aside, #app[data-bereich=verwalten] aside { display: none; }
+    svg.s { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-    main { overflow-y: auto; min-height: 0; }
+    #oben { grid-area: oben; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--leiste);
+        border-bottom: 3px solid var(--bereich); }
+    #app[data-bereich=verwalten] #oben { border-bottom: 1px solid var(--rand); }
+    #nav { display: flex; gap: 2px; padding: 4px; border-radius: 14px; background: var(--karte-hoch); }
+    #nav button { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; border: 0; border-radius: 10px;
+        background: none; font-weight: 700; color: var(--f); }
+    #nav button.an { background: var(--f); color: #000; }
+    .symbol { display: grid; place-items: center; width: 44px; height: 38px; border: 0; border-radius: 10px; background: none; color: var(--text); }
+    .symbol:hover { background: rgba(255,255,255,.08); }
+    #unten { grid-area: unten; display: flex; align-items: center; gap: 14px; padding: 0 20px; background: var(--leiste);
+        border-top: 1px solid var(--rand); color: var(--gedimmt); font-size: 14px; white-space: nowrap; overflow: hidden; }
+    #unten b { color: var(--text); font-size: 15px; }
+    #unten .mono { font-size: 13px; }
+
+    aside { grid-area: liste; display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--rand); }
+    #app[data-bereich=setlisten] aside { border-right: 0; }
+    .kopf { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+    #app[data-bereich=setlisten] .kopf { padding: 14px 28px 6px; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px 26px; }
+    #app[data-bereich=setlisten] .kopf input[type=search] { width: 240px; margin-left: auto; }
+    #app[data-bereich=setlisten] .kopf select { width: 180px; }
+    #app:not([data-bereich=songs]) #sortierung, #app:not([data-bereich=setlisten]) #slTabs { display: none; }
+    .punkt { width: 9px; height: 9px; border-radius: 50%; background: var(--gruen); display: inline-block; flex: none; }
+    .punkt.weg { background: var(--rot); }
+    .listenrahmen { flex: 1; min-height: 0; display: flex; }
+    #liste { position: relative; overflow-y: auto; flex: 1; min-width: 0; padding: 0 0 20px; }
+    #app[data-bereich=setlisten] #liste { padding: 0 28px 20px; }
+    /* Sprung zum Buchstaben, rechts neben der Liste */
+    #abc { flex: none; width: 24px; display: flex; flex-direction: column; justify-content: space-evenly; padding: 4px 0; }
+    #app:not([data-bereich=songs]) #abc { display: none; }
+    #abc button { flex: 1; min-height: 0; padding: 0; border: 0; background: none; font-size: 11px; font-weight: 700; line-height: 1; }
+    #abc button:disabled { color: rgba(255,255,255,.2); cursor: default; }
+    #abc button:not(:disabled):hover { color: var(--bereich); }
+    .buchstabe { position: sticky; top: 0; z-index: 1; padding: 5px 14px; background: var(--karte-hoch); font-size: 22px; font-weight: 800; }
+
+    /* Songzeile: Titel (in der Farbe des Genres) und Künstler, darunter Tempo, Tonart, Sänger */
+    .eintrag { display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 14px; margin: 3px 4px; cursor: pointer;
+        background: rgba(21,23,30,.6); box-shadow: 0 4px 0 -3px var(--rand); }
+    .eintrag:hover { background: var(--karte-hoch); }
+    .eintrag.aktiv { background: color-mix(in srgb, var(--gelb) 18%, transparent); box-shadow: inset 7px 0 0 var(--gelb); padding-left: 18px; }
+    .eintrag .mitte { flex: 1; min-width: 0; }
+    .eintrag .t, .eintrag .k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .eintrag .t b { font-size: 17px; }
+    .eintrag .t span { margin-left: 7px; font-size: 13px; color: #C9CCD6; }
+    .eintrag .k { min-height: 18px; font-size: 12.5px; color: #B0B4C2; }
+    .eintrag .ton { font: 13px var(--mono); color: var(--gedimmt); white-space: nowrap; }
+    .eintrag .fehlt { color: #FFB000; display: grid; }
+    .eintrag .fehlt svg { width: 17px; height: 17px; }
+    .kuenstler { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0 14px; border: 0;
+        border-bottom: 1px solid var(--rand); background: none; text-align: left; }
+    .kuenstler b { flex: 1; min-width: 0; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kuenstler span { font-size: 13px; font-weight: 600; color: var(--gedimmt); }
+    .kuenstler i { font-style: normal; color: var(--gedimmt); transition: transform .15s; }
+    .kuenstler.auf { background: var(--karte-hoch); } .kuenstler.auf i { transform: rotate(90deg); }
+    .anzahl { color: var(--gedimmt); font-size: 13px; padding: 10px 14px 4px; }
+
+    .eintrag.wunsch { cursor: default; }
+    /* Unterstrichene Reiter (Aktiv, Proben, Archiv; Bands, Sänger, Tags …) */
+    .tabs { display: flex; flex-wrap: wrap; gap: 4px 26px; }
+    .tabs button { border: 0; padding: 6px 0; background: none; color: var(--gedimmt); font-size: 16px; font-weight: 600; border-bottom: 3px solid transparent; }
+    .tabs button.an { color: var(--text); border-color: var(--text); }
+
+    /* Verwalten: Bands, Sänger, Tags */
+    #verwalten { display: none; padding: 20px 28px 60px; }
+    #verwalten.offen { display: block; }
+    #verwalten .vkopfzeile { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+    #verwalten .vkopfzeile .tabs { flex: 1; }
+    .kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+    .kachel { display: flex; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--rand); border-radius: 20px;
+        background: var(--karte); text-align: left; min-width: 0; }
+    .kachel:hover { background: var(--karte-hoch); }
+    .kachel.archiviert { opacity: .5; }
+    .kachel div { min-width: 0; }
+    .kachel b { display: block; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kachel small { display: block; margin-top: 2px; font-size: 14px; color: var(--gedimmt); }
+    .kuerzel { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; color: rgba(0,0,0,.85); font-size: 18px; font-weight: 800; }
+    .farbpunkt { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+    #blatt { display: none; position: fixed; inset: 0; z-index: 12; background: rgba(0,0,0,.6); place-items: center; }
+    #blatt.offen { display: grid; }
+    #blatt .fenster { display: flex; flex-direction: column; width: min(680px, 94vw); height: min(780px, 90vh); overflow: hidden;
+        border: 1px solid var(--rand); border-radius: 20px; background: var(--leiste); }
+    #blatt .bkopf { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--rand); }
+    #blatt .bkopf b { flex: 1; text-align: center; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #blatt .binhalt { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; }
+    #bFehler { margin: 0 0 12px; color: var(--rot); font-size: 14px; } #bFehler:empty { display: none; }
+    .bfelder { display: grid; gap: 14px; }
+    .farbwahl { display: flex; align-items: center; gap: 12px; }
+    .farbwahl button { width: 32px; height: 32px; border-radius: 50%; border: 3px solid transparent; }
+    .farbwahl button.an { border-color: #fff; }
+    .farbwahl input[type=color] { width: 52px; height: 34px; padding: 2px; border: 1px solid var(--rand); border-radius: 10px; background: var(--karte-hoch); }
+    .bsongkopf { display: flex; align-items: center; gap: 10px; margin: 22px 0 8px; }
+    .bsongkopf .reiter { flex: none; } .bsongkopf .reiter button { padding: 5px 14px; }
+    .bsong { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--rand); cursor: pointer; }
+    .bsong:hover { background: var(--karte); }
+    .bsong.wartet { opacity: .5; pointer-events: none; }
+    .bsong .mitte { flex: 1; min-width: 0; } .bsong .mitte b { display: block; } .bsong .mitte span { font-size: 13px; color: var(--gedimmt); }
+    .bsong select { width: 106px; padding: 4px 6px; }
+    .bsong .wahl { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border: 2px solid var(--gedimmt); border-radius: 50%; color: #000; font-weight: 800; font-size: 14px; }
+    .bsong .wahl.an { background: var(--text); border-color: var(--text); }
+
+    main { grid-area: inhalt; overflow-y: auto; min-height: 0; min-width: 0; }
     #leer { color: var(--gedimmt); display: grid; place-items: center; height: 100%; }
-    #editor { display: none; max-width: 980px; padding: 24px 32px 80px; }
+    #editor { display: none; max-width: 980px; padding: 0 28px 80px; }
     #editor.offen { display: block; }
-    .leiste { position: sticky; top: 0; z-index: 2; background: var(--hg); padding: 12px 0;
+    #songAnsicht { display: none; padding: 0 0 60px; }
+    #songAnsicht.offen { display: block; }
+    #songAnsicht > :not(.vkopf) { margin-left: 28px; margin-right: 28px; }
+    #songAnsicht .vkopf { margin-bottom: 24px; padding: 14px 28px 12px; background: #12151D; }
+    #songAnsicht .vkopf .angaben select { width: auto; padding: 2px 6px; color: var(--gelb); font-weight: 700; }
+    .nurschmal { display: none; }
+    .leiste { position: sticky; top: 0; z-index: 2; background: #0F1117; padding: 12px 0;
         display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--rand); margin-bottom: 18px; }
     .leiste h2 { margin: 0; font-size: 22px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #meldung { color: var(--gedimmt); font-size: 13px; }
     #meldung.fehler { color: var(--rot); }
     #meldung.ok { color: var(--gruen); }
 
-    .karte { background: var(--karte); border: 1px solid var(--rand); border-radius: 18px; padding: 18px; margin-bottom: 16px; }
-    .karte > h3 { margin: 0 0 12px; font-size: 16px; }
+    .karte { background: var(--karte); border: 1px solid var(--rand); border-radius: 20px; padding: 20px; margin-bottom: 16px; }
+    .karte > h3 { margin: 0 0 14px; font-size: 18px; }
     .raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
     .raster .breit { grid-column: span 2; }
     /* Eigene Vorschlagsliste für den Künstler (die eingebaute des Browsers ist in Safari auf dunklen Seiten nicht lesbar). */
@@ -70,22 +171,22 @@
     input[type=text], input[type=number], input[type=search], select, textarea {
         background: var(--karte-hoch); border: 1px solid var(--rand); border-radius: 10px; padding: 8px 10px;
         color: var(--text); width: 100%; outline: none; }
-    input:focus, select:focus, textarea:focus { border-color: var(--koralle); }
+    input:focus, select:focus, textarea:focus { border-color: var(--text); }
     textarea { font-family: var(--mono); resize: vertical; min-height: 80px; line-height: 1.5; tab-size: 4; }
     #text { min-height: 320px; font-family: inherit; }
     .mono { font-family: var(--mono); }
 
-    .knopf { white-space: nowrap; border: 1px solid var(--rand); background: var(--karte-hoch); border-radius: 10px; padding: 7px 12px; }
+    .knopf { white-space: nowrap; border: 1px solid var(--rand); background: var(--karte-hoch); border-radius: 12px; padding: 8px 14px; font-weight: 600; }
     .knopf:hover { border-color: rgba(255,255,255,0.25); }
-    .knopf.haupt { background: var(--koralle); border-color: var(--koralle); color: #111; font-weight: 700; }
+    .knopf.haupt { background: var(--text); border-color: var(--text); color: #000; font-weight: 700; }
     .knopf.haupt:disabled { opacity: 0.4; cursor: default; }
     .knopf.gefahr { color: var(--rot); }
     .knopf.klein { padding: 3px 8px; font-size: 13px; }
 
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .chip { border: 1px solid var(--rand); border-radius: 999px; padding: 4px 11px; font-size: 13px;
-        background: transparent; color: var(--gedimmt); }
-    .chip.an { color: #111; font-weight: 600; border-color: transparent; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 9px 16px; font-size: 15px; font-weight: 600;
+        background: var(--hg); color: var(--text); }
+    .chip.an { color: #000; border-color: transparent; }
     .gruppe { margin-bottom: 12px; }
     .gruppe:last-child { margin-bottom: 0; }
     .gruppe .name { font-size: 12px; font-weight: 700; color: var(--gedimmt); text-transform: uppercase; margin-bottom: 6px; letter-spacing: 0.5px; }
@@ -115,7 +216,6 @@
     .reiter { display: flex; gap: 4px; background: var(--karte); border-radius: 12px; padding: 4px; }
     .reiter button { flex: 1; border: none; background: none; border-radius: 9px; padding: 6px; color: var(--gedimmt); font-weight: 600; }
     .reiter button.an { background: var(--karte-hoch); color: var(--text); }
-    .eintrag .datum { font: 600 14px var(--mono); }
     .bandstrich { width: 4px; border-radius: 2px; align-self: stretch; flex: none; }
 
     /* Setlisten-Planer: wie auf dem iPad links die Setliste, rechts der gewählte Song, wie er auf der Bühne aussieht. */
@@ -128,7 +228,18 @@
     #slDetails.offen { display: block; }
     #slLinks { overflow-y: auto; min-height: 0; padding: 0 4px 60px 0; }
     #slVorschau { overflow-y: auto; min-height: 0; padding: 0 4px 60px 18px; border-left: 1px solid var(--rand); }
-    @media (max-width: 1100px) { #setEditor { grid-template-columns: 1fr; } #slVorschau { display: none; } }
+    @media (max-width: 900px) {
+        #setEditor { grid-template-columns: 1fr; } #slVorschau { display: none; }
+        /* Schmal (Handy): entweder die Liste oder der geöffnete Song. */
+        #app[data-bereich=songs] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "oben" "liste" "unten"; }
+        #app[data-bereich=songs].detail { grid-template-areas: "oben" "inhalt" "unten"; }
+        #app[data-bereich=songs]:not(.detail) main, #app[data-bereich=songs].detail aside { display: none; }
+        .nurschmal { display: inline-block; }
+        #editor, #verwalten { padding-left: 14px; padding-right: 14px; }
+        #oben { gap: 2px; padding: 0 6px; } #nav button { padding: 0 9px; } .symbol { width: 34px; }
+        #unten .zusatz, #unten #wer { display: none; }
+    }
+    @media (max-width: 520px) { #nav button:not(.an) span { display: none; } .leiste { flex-wrap: wrap; } }
     #slKonflikt { display: none; background: rgba(245,166,35,0.12); border: 1px solid var(--gelb); border-radius: 12px;
         padding: 10px 14px; margin-bottom: 12px; align-items: center; gap: 10px; }
     #slKonflikt.offen { display: flex; }
@@ -144,12 +255,12 @@
     .set .setfuss { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-top: 1px solid var(--rand); color: var(--gedimmt); font-size: 13px; }
     .set .setfuss input.pause { width: 60px; padding: 3px 6px; }
     .zeilen { min-height: 44px; }
-    .zeilen.ziel { outline: 2px dashed var(--koralle); outline-offset: -2px; }
+    .zeilen.ziel { outline: 2px dashed var(--blau); outline-offset: -2px; }
     .zeile-s { border-top: 1px solid var(--rand); }
     .zeile-s.medley { border-left: 2px solid var(--text); }
-    .zeile-s.drueber { border-top: 2px solid var(--koralle); }
+    .zeile-s.drueber { border-top: 2px solid var(--blau); }
     .zeile-s.ziehen { opacity: 0.4; }
-    .zeile-s.gewaehlt { background: var(--karte-hoch); box-shadow: inset 4px 0 0 var(--text); }
+    .zeile-s.gewaehlt { background: color-mix(in srgb, var(--gelb) 18%, transparent); box-shadow: inset 5px 0 0 var(--gelb); }
     .zeile-s .reihe { display: flex; align-items: center; gap: 8px; padding: 9px 12px 9px 6px; cursor: pointer; }
     .zeile-s .griff { cursor: grab; color: var(--gedimmt); width: 18px; text-align: center; user-select: none; flex: none; }
     .zeile-s .song { flex: 1; min-width: 0; }
@@ -167,7 +278,7 @@
     .medleymarke.ende { border-top: 0; }
     /* Songansicht rechts */
     .vleer { color: var(--gedimmt); text-align: center; padding-top: 120px; }
-    .vkopf { position: sticky; top: 0; z-index: 1; background: var(--hg); padding: 4px 0 10px; border-bottom: 1px solid var(--rand); margin-bottom: 14px; }
+    .vkopf { position: sticky; top: 0; z-index: 1; background: #0F1117; padding: 4px 0 10px; border-bottom: 1px solid var(--rand); margin-bottom: 14px; }
     .vkopf .oben { display: flex; align-items: center; gap: 14px; }
     .vkopf .gross { flex: none; min-width: 64px; text-align: center; color: var(--gelb); }
     .vkopf .gross b { display: block; font: 800 36px/1 var(--mono); }
@@ -203,7 +314,7 @@
     #auswahl .fkopf { padding: 14px; display: flex; gap: 8px; border-bottom: 1px solid var(--rand); }
     #auswahlListe { overflow-y: auto; flex: 1; padding: 6px 8px; }
     #auswahlListe .eintrag.benutzt { opacity: 0.45; }
-    #auswahlListe .eintrag .plus { color: var(--koralle); font-weight: 700; }
+    #auswahlListe .eintrag .plus { color: var(--text); font-weight: 700; }
 
     /* Admin: Historie und Mitglieder */
     #admin { display: none; position: fixed; inset: 0; background: var(--hg); z-index: 20; flex-direction: column; }
@@ -253,35 +364,50 @@
     </form>
 </div>
 
-<div id="app">
+<svg width="0" height="0" style="position: absolute;" aria-hidden="true"><defs>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M10 18V5l9-2v5l-9 2"/><ellipse cx="7" cy="18" rx="3" ry="2.6" fill="currentColor"/></symbol>
+    <symbol id="i-liste" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="i-bands" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2.200.800 3.500 2.700 3.500 5.500"/></symbol>
+    <symbol id="i-uhr" viewBox="0 0 24 24"><path d="M3.500 12a8.500 8.500 0 1 0 2.600-6.100L3.500 8.400M3.500 3.500v4.900h4.900M12 7.500V12l3 2"/></symbol>
+    <symbol id="i-aus" viewBox="0 0 24 24"><path d="M14 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8M10 12h11M17.500 8.500 21 12l-3.500 3.500"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+    <symbol id="i-fehlt" viewBox="0 0 24 24"><path d="M12.500 3.500H19a1.500 1.500 0 0 1 1.500 1.500v6.500l-8.500 8.500a1.500 1.500 0 0 1-2.100 0L4 14.100A1.500 1.500 0 0 1 4 12zM3 3l18 18"/></symbol>
+</defs></svg>
+
+<div id="app" data-bereich="songs">
+    <header id="oben">
+        <nav id="nav" aria-label="Bereiche">
+            <button type="button" data-modus="songs" class="an" style="--f: var(--gelb);"><svg class="s"><use href="#i-note"/></svg><span>Songs</span></button>
+            <button type="button" data-modus="setlisten" style="--f: var(--blau);"><svg class="s"><use href="#i-liste"/></svg><span>Setlisten</span></button>
+            <button type="button" data-modus="verwalten" style="--f: var(--text);" title="Bands, Sänger und Tags verwalten"><svg class="s"><use href="#i-bands"/></svg><span>Verwalten</span></button>
+        </nav>
+        <span style="flex: 1;"></span>
+        <button class="symbol" id="neu" title="Neu" aria-label="Neu"><svg class="s"><use href="#i-plus"/></svg></button>
+        <button class="symbol" id="adminKnopf" style="display: none;" title="Historie &amp; Mitglieder" aria-label="Historie und Mitglieder"><svg class="s"><use href="#i-uhr"/></svg></button>
+        <button class="symbol" id="abmelden" title="Abmelden" aria-label="Abmelden"><svg class="s"><use href="#i-aus"/></svg></button>
+    </header>
     <aside>
         <div class="kopf">
-            <div style="display: flex; align-items: center; gap: 10px;">
-                <span class="punkt" id="verbunden" title="Verbindung zum Server"></span>
-                <div class="reiter" style="flex: 1;">
-                    <button type="button" data-modus="songs" class="an">Songs</button>
-                    <button type="button" data-modus="setlisten">Setlisten</button>
-                </div>
+            <div class="reiter" id="sortierung">
+                <button type="button" data-sortierung="titel" class="an">Titel</button>
+                <button type="button" data-sortierung="kuenstler">Künstler</button>
             </div>
-            <div style="display: flex; gap: 8px;">
-                <button class="knopf klein" id="adminKnopf" style="display: none; flex: 1;">Historie &amp; Mitglieder</button>
-                <button class="knopf klein" id="abmelden" style="flex: 1;">Abmelden</button>
-            </div>
+            <div class="tabs" id="slTabs"></div>
             <input type="search" id="suche" placeholder="Titel oder Künstler suchen">
-            <div style="display: flex; gap: 8px;">
-                <select id="bandFilter" style="flex: 1;"></select>
-                <select id="archivFilter" style="width: 104px; display: none;">
-                    <option value="aktiv">Aktiv</option><option value="proben">Proben</option><option value="archiv">Archiv</option>
-                </select>
-                <button class="knopf" id="neu">＋ Neu</button>
-            </div>
+            <select id="bandFilter" aria-label="Band"></select>
         </div>
-        <div id="liste"></div>
+        <div class="listenrahmen"><div id="liste"></div><div id="abc"></div></div>
     </aside>
     <main>
         <div id="leer">Wähle links einen Song.</div>
+        <div id="songAnsicht"></div>
+        <div id="verwalten">
+            <div class="vkopfzeile"><div class="tabs" id="vTabs"></div><button class="knopf haupt" id="vNeu"></button></div>
+            <div class="kacheln" id="vInhalt"></div>
+        </div>
         <div id="setEditor">
             <div class="leiste">
+                <button class="knopf" id="slZurueck">‹ Setlisten</button>
                 <h2 id="slUeberschrift"></h2>
                 <span id="slMeldung"></span>
                 <button class="knopf" id="slDetailsKnopf" aria-expanded="false">Name, Datum, Band</button>
@@ -329,6 +455,7 @@
         </div>
         <div id="editor">
             <div class="leiste">
+                <button class="knopf" id="fertig">‹ Fertig</button>
                 <h2 id="ueberschrift"></h2>
                 <span id="meldung"></span>
                 <button class="knopf gefahr" id="loeschen">Löschen</button>
@@ -403,7 +530,14 @@
             </div>
         </div>
     </main>
+    <footer id="unten">
+        <b id="stAnzahl"></b><span class="zusatz" id="stZusatz"></span><span class="mono zusatz" id="stDauer"></span>
+        <span style="flex: 1;"></span>
+        <span id="wer"></span><span class="punkt" id="verbunden" title="Verbindung zum Server"></span>
+    </footer>
 </div>
+
+<div id="blatt" role="dialog" aria-modal="true"><div class="fenster" id="blattFenster"></div></div>
 
 <div id="admin">
     <div class="akopf">
@@ -434,7 +568,12 @@ let auswahl = null;        // Kopie des gewählten Songs, wird bearbeitet
 let geaendert = false;     // ungespeicherte Änderungen
 let istNeu = false;
 let abgleichTimer = null;
-let modus = "songs";       // „songs“ oder „setlisten“
+let modus = "songs";       // „songs“, „setlisten“ oder „verwalten“
+let imEditor = false;      // Song: Ansicht wie in der App oder Bearbeiten
+let sortierung = "titel";  // Songliste nach „titel“ oder „kuenstler“
+let offenerKuenstler = null;
+let slTab = "aktiv";       // „aktiv“, „proben“ oder „archiv“
+let ansichtSaenger = null; // Songansicht: Sänger, dessen Tonart gezeigt wird
 let sl = null;             // Kopie der gewählten Setliste, wird bearbeitet
 let slGewaehlt = null;     // Eintrag der Setliste, der rechts als Song zu sehen ist
 let vorschauArt = "beides";  // Songansicht im Planer: „beides“, „akkorde“ oder „text“
@@ -519,8 +658,17 @@ async function allesLaden() {
         for (const zeile of seite) { roh.set(kennung(zeile.id), zeile); nummer = zeile.aenderung_nr; }
         if (seite.length < SEITE) break;
     }
-    const von = art => [...roh.values()].filter(z => z.art === art && !z.geloescht).map(z => z);
+    return datenBauen();
+}
+
+/// Baut aus den Zeilen des Servers, was die Oberfläche braucht.
+function datenBauen() {
+    let nummer = 0;
+    for (const z of roh.values()) nummer = Math.max(nummer, z.aenderung_nr);
+    const von = art => [...roh.values()].filter(z => z.art === art && !z.geloescht);
     const inhalte = art => von(art).map(z => z.inhalt);
+    // Nach Namen, sonst spränge ein Eintrag nach jeder Änderung ans Ende.
+    const nachName = art => inhalte(art).sort((a, b) => String(a.name).localeCompare(String(b.name), "de", { numeric: true }));
     // Seit Dez. 2026 gibt es nur drei Energiestufen.
     const energie = (inhalte("energieNamen")[0] || []).slice(0, 3);
     return {
@@ -528,8 +676,8 @@ async function allesLaden() {
         songs: von("song").map(z => songZuWeb(z.inhalt, z.version)),
         setlisten: von("setliste").map(z => setlisteZuWeb(z.inhalt, z.version)),
         standardDauerSekunden: 150,
-        bands: inhalte("band"), saenger: inhalte("saenger"), abschnittArten: inhalte("abschnittArt"),
-        merkmale: inhalte("merkmal"), energieNamen: energie || [], tonarten: TONARTEN
+        bands: nachName("band"), saenger: nachName("saenger"), abschnittArten: inhalte("abschnittArt"),
+        merkmale: nachName("merkmal"), energieNamen: energie || [], tonarten: TONARTEN
     };
 }
 
@@ -688,6 +836,7 @@ async function starten() {
         $("app").classList.add("offen");
         // Nur eine Anzeige: Ob jemand die Historie lesen darf, entscheidet der Server.
         $("adminKnopf").style.display = profil.ist_admin ? "" : "none";
+        $("wer").textContent = profil.name || "";
         aufbauen();
         if (!abgleichTimer) abgleichTimer = setInterval(abgleichen, 15000);
     } catch (fehler) {
@@ -703,6 +852,8 @@ async function abgleichen() {
         if (stand === daten.stand) return;
         daten = await api("GET", "daten");
         aufbauen();
+        if (blatt) blattSongsZeigen();
+        if (modus === "verwalten") return;
         if (modus === "setlisten") {
             if (!sl || slNeu) return;
             const neu = daten.setlisten.find(s => s.id === sl.id);
@@ -717,7 +868,7 @@ async function abgleichen() {
         if (!aktuell) { if (!geaendert) schliessen(); return; }
         if (aktuell.version === auswahl.version) return;
         if (geaendert) $("konflikt").classList.add("offen");
-        else oeffnen(aktuell.id);
+        else oeffnen(aktuell.id, imEditor);
     } catch (fehler) {
         $("verbunden").classList.add("weg");
     }
@@ -736,7 +887,33 @@ function aufbauen() {
     listeZeigen();
 }
 
+// Erster Buchstabe für die Gruppen; Š, Č, Ž, Đ zählen zu S, C, Z, D.
+function anfang(text) {
+    const b = String(text || "").trim().normalize("NFD").charAt(0).toUpperCase().replace("Đ", "D");
+    return /[A-Z]/.test(b) ? b : "#";
+}
+const genreFarbe = s => {
+    const g = daten.merkmale.find(m => m.kategorie === "genre" && m.farbeHex && s.merkmalIDs.includes(m.id));
+    return g && /^[0-9a-f]{6}$/i.test(g.farbeHex) ? "#" + g.farbeHex : "";
+};
+// Wie in der App: Ein Song ist vollständig, wenn Genre, Rhythmus und ein Tag gesetzt sind.
+const fehlende = s => kategorien.filter(([kat]) => !daten.merkmale.some(m => m.kategorie === kat && s.merkmalIDs.includes(m.id))).map(k => k[1]);
+
+// Eine Songzeile wie in der App: Titel und Künstler, darunter „104 BPM | Key: Gm | Sänger: Sarah“.
+function songZeile(s, klasse = "", hinten = "") {
+    const namen = s.saenger.map(t => (daten.saenger.find(x => x.id === t.saengerID) || {}).name).filter(Boolean).join(", ");
+    const details = [s.bpm ? s.bpm + " BPM" : "", s.tonart ? "Key: " + Vorschau.tonartText(s.tonart) : "", namen ? "Sänger: " + namen : ""]
+        .filter(Boolean).join(" | ");
+    const fehlt = fehlende(s), farbe = genreFarbe(s);
+    return `<div class="eintrag ${klasse}" data-id="${s.id}"><div class="mitte">
+            <div class="t"><b${farbe ? ` style="color: ${farbe}"` : ""}>${html(s.titel)}</b><span>${html(s.kuenstler)}</span></div>
+            <div class="k">${html(details)}</div></div>
+        ${fehlt.length ? `<span class="fehlt" title="Fehlt: ${fehlt.join(", ")}"><svg class="s"><use href="#i-fehlt"/></svg></span>` : ""}${hinten}</div>`;
+}
+
 function listeZeigen() {
+    statusZeigen();
+    if (modus === "verwalten") return verwaltenZeigen();
     if (modus === "setlisten") return setlistenZeigen();
     const suche = $("suche").value.trim().toLowerCase();
     const band = $("bandFilter").value;
@@ -744,41 +921,115 @@ function listeZeigen() {
         .filter(s => !band || s.bandIDs.includes(band))
         .filter(s => !suche || (s.titel + " " + s.kuenstler).toLowerCase().includes(suche))
         .sort((a, b) => a.titel.localeCompare(b.titel, "de"));
-    $("liste").innerHTML = `<div class="anzahl">${songs.length} Songs</div>` + songs.map(s => `
-        <div class="eintrag${auswahl && s.id === auswahl.id ? " aktiv" : ""}" data-id="${s.id}">
-            <div><div class="t">${html(s.titel)}</div><div class="k">${html(s.kuenstler)}</div></div>
-            <div class="ton">${html(s.tonart)}${s.bpm ? " · " + s.bpm : ""}</div>
-        </div>`).join("");
+    const zeile = s => songZeile(s, auswahl && s.id === auswahl.id ? "aktiv" : "");
+    const gruppen = new Map();
+    const dazu = (b, text) => gruppen.set(b, (gruppen.get(b) || "") + text);
+    if (sortierung === "titel") {
+        for (const s of songs) dazu(anfang(s.titel), zeile(s));
+    } else {
+        // Künstler zum Aufklappen; „Ohne Künstler“ steht am Ende.
+        const nachName = new Map();
+        for (const s of songs) { const k = s.kuenstler.trim(); if (!nachName.has(k)) nachName.set(k, []); nachName.get(k).push(s); }
+        for (const name of [...nachName.keys()].sort((a, b) => !a - !b || a.localeCompare(b, "de"))) {
+            const liste = nachName.get(name), auf = offenerKuenstler === name;
+            dazu(name ? anfang(name) : "ohne", `<button type="button" class="kuenstler${auf ? " auf" : ""}" data-kuenstler="${html(name)}">
+                <i>›</i><b>${html(name || "Ohne Künstler")}</b><span>${liste.length === 1 ? "1 Song" : liste.length + " Songs"}</span></button>` + (auf ? liste.map(zeile).join("") : ""));
+        }
+    }
+    const reihenfolge = ["#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+    $("liste").innerHTML = [...reihenfolge, "ohne"].filter(b => gruppen.has(b)).map(b =>
+        `<section data-b="${b}">${sortierung === "titel" ? `<div class="buchstabe">${b}</div>` : ""}${gruppen.get(b)}</section>`).join("")
+        || `<div class="leerhinweis">${suche || band ? "Keine Treffer." : "Noch keine Songs."}</div>`;
+    $("abc").innerHTML = reihenfolge.map(b => `<button type="button" data-b="${b}"${gruppen.has(b) ? "" : " disabled"}>${b}</button>`).join("");
+}
+
+// Statuszeile unten, je Bereich wie in der App.
+const zahl = n => n.toLocaleString("de-DE");
+function statusZeigen() {
+    let anzahl, zusatz = "", dauer = "";
+    if (modus === "setlisten") {
+        const archiv = daten.setlisten.filter(s => s.archiviert).length;
+        anzahl = zahl(daten.setlisten.length - archiv) + " aktive Setlisten";
+        zusatz = zahl(archiv) + " im Archiv";
+    } else {
+        anzahl = zahl(daten.songs.length) + " Songs";
+        if (modus === "songs") {
+            zusatz = `${zahl(daten.songs.filter(s => fehlende(s).length).length)} unvollständig · ${zahl(daten.songs.filter(s => !s.bewertung).length)} ohne Häufigkeit`;
+            dauer = stundenText(daten.songs.reduce((t, s) => t + songDauer(s), 0));
+        } else zusatz = `${daten.bands.length} Bands · ${daten.saenger.filter(s => !s.archiviert).length} Sänger`;
+    }
+    $("stAnzahl").textContent = anzahl;
+    $("stZusatz").textContent = zusatz;
+    $("stDauer").textContent = dauer;
 }
 
 $("liste").addEventListener("click", e => {
+    const kuenstler = e.target.closest("[data-kuenstler]");
+    if (kuenstler) {
+        offenerKuenstler = offenerKuenstler === kuenstler.dataset.kuenstler ? null : kuenstler.dataset.kuenstler;
+        return listeZeigen();
+    }
     const eintrag = e.target.closest(".eintrag");
     if (eintrag && eintrag.dataset.id && verwerfenOk()) (modus === "setlisten" ? slOeffnen : oeffnen)(eintrag.dataset.id);
 });
+$("abc").addEventListener("click", e => {
+    const ziel = e.target.dataset.b && $("liste").querySelector(`section[data-b="${e.target.dataset.b}"]`);
+    if (ziel) $("liste").scrollTop = ziel.offsetTop;
+});
+$("sortierung").addEventListener("click", e => {
+    if (!e.target.dataset.sortierung) return;
+    sortierung = e.target.dataset.sortierung;
+    document.querySelectorAll("#sortierung button").forEach(b => b.classList.toggle("an", b.dataset.sortierung === sortierung));
+    if (auswahl) offenerKuenstler = auswahl.kuenstler.trim();
+    $("liste").scrollTop = 0;
+    listeZeigen();
+    const aktiv = $("liste").querySelector(".aktiv");
+    if (aktiv) aktiv.scrollIntoView({ block: "center" });
+});
+$("slTabs").addEventListener("click", e => {
+    if (!e.target.dataset.tab) return;
+    slTab = e.target.dataset.tab;
+    $("liste").scrollTop = 0;
+    listeZeigen();
+});
 $("suche").addEventListener("input", listeZeigen);
 $("bandFilter").addEventListener("change", listeZeigen);
-$("archivFilter").addEventListener("change", listeZeigen);
-document.querySelector(".reiter").addEventListener("click", e => {
-    const neu = e.target.dataset.modus;
-    if (!neu || neu === modus || !verwerfenOk()) return;
+$("nav").addEventListener("click", e => {
+    const knopf = e.target.closest("button");
+    if (!knopf || (knopf.dataset.modus === modus && !(modus === "setlisten" && sl)) || !verwerfenOk()) return;
+    modusWechseln(knopf.dataset.modus);
+});
+function modusWechseln(neu) {
     geaendert = false;
     modus = neu;
-    document.querySelectorAll(".reiter button").forEach(b => b.classList.toggle("an", b.dataset.modus === modus));
-    $("archivFilter").style.display = modus === "setlisten" ? "" : "none";
+    $("app").dataset.bereich = modus;
+    document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("an", b.dataset.modus === modus));
     $("suche").value = "";
     $("suche").placeholder = modus === "setlisten" ? "Setliste suchen" : "Titel oder Künstler suchen";
-    $("leer").textContent = modus === "setlisten" ? "Wähle links eine Setliste." : "Wähle links einen Song.";
-    schliessen();
-    slSchliessen();
-});
+    $("verwalten").classList.toggle("offen", modus === "verwalten");
+    $("liste").scrollTop = 0;
+    // Schließt Song und Setliste und baut die Liste des neuen Bereichs auf.
+    auswahl = null;
+    sl = null;
+    ["editor", "songAnsicht", "setEditor"].forEach(id => $(id).classList.remove("offen"));
+    detail(false);
+    listeZeigen();
+}
+/// Ist etwas geöffnet? Davon hängt ab, was bei Setlisten und auf schmalen Bildschirmen zu sehen ist.
+function detail(offen) {
+    $("app").classList.toggle("detail", offen);
+    $("leer").style.display = offen || modus !== "songs" ? "none" : "";
+}
 $("neu").addEventListener("click", () => {
     if (!verwerfenOk()) return;
+    if (modus === "verwalten") return blattOeffnen(null);
     if (modus === "setlisten") return slNeuAnlegen();
     const band = $("bandFilter").value;
     auswahl = { id: uuid(), titel: "", kuenstler: "", tonart: "", bpm: 0, taktart: "4/4",
         dauerSekunden: 0, energiestufen: [], bandIDs: band ? [band] : [], merkmalIDs: [], abschnitte: [],
         text: "", saenger: [], bewertung: 0, stellenwert: 0, version: "", hatAudio: false, hatPDF: false };
     istNeu = true;
+    imEditor = true;
     editorZeigen();
     markieren(true);
     $("titel").focus();
@@ -790,11 +1041,13 @@ function verwerfenOk() {
 
 // MARK: Editor
 
-function oeffnen(id) {
+function oeffnen(id, bearbeiten = false) {
     const song = daten.songs.find(s => s.id === id);
     if (!song) return;
+    if (!auswahl || auswahl.id !== id) { ansichtSaenger = null; document.querySelector("main").scrollTop = 0; }
     auswahl = structuredClone(song);
     istNeu = false;
+    imEditor = bearbeiten;
     editorZeigen();
     markieren(false);
 }
@@ -802,14 +1055,47 @@ function oeffnen(id) {
 function schliessen() {
     auswahl = null;
     $("editor").classList.remove("offen");
-    $("leer").style.display = "";
+    $("songAnsicht").classList.remove("offen");
+    detail(false);
     listeZeigen();
 }
 
+// Der Song wie in der App: Kopf mit Tonart, Sänger und Tempo, darunter Text und Akkorde. Der Stift öffnet das Bearbeiten.
+function ansichtZeigen() {
+    const tag = auswahl.saenger.find(t => t.saengerID === ansichtSaenger);
+    $("songAnsicht").innerHTML = Vorschau.songHTML(auswahl, tag ? { saengerID: tag.saengerID, tonart: tag.tonart } : {}, null, vorschauArt);
+}
+$("songAnsicht").addEventListener("click", e => {
+    const knopf = e.target.closest("button");
+    if (!knopf) return;
+    if (knopf.dataset.art) {
+        vorschauArt = knopf.dataset.art;
+        try { localStorage.setItem("planer-vorschau", vorschauArt); } catch (_) {}
+        ansichtZeigen();
+    } else if (knopf.dataset.song) {
+        imEditor = true;
+        document.querySelector("main").scrollTop = 0;
+        editorZeigen();
+    } else if (knopf.dataset.zurueck) schliessen();
+});
+$("songAnsicht").addEventListener("change", e => {
+    if (e.target.dataset.ansicht !== "saenger") return;
+    ansichtSaenger = e.target.value || null;
+    ansichtZeigen();
+});
+$("fertig").addEventListener("click", () => {
+    if (!verwerfenOk()) return;
+    geaendert = false;
+    document.querySelector("main").scrollTop = 0;
+    if (istNeu) schliessen(); else oeffnen(auswahl.id);
+});
+
 function editorZeigen() {
     const s = auswahl;
-    $("leer").style.display = "none";
-    $("editor").classList.add("offen");
+    detail(true);
+    $("editor").classList.toggle("offen", imEditor);
+    $("songAnsicht").classList.toggle("offen", !imEditor);
+    if (!imEditor) ansichtZeigen();
     $("konflikt").classList.remove("offen");
     $("ueberschrift").textContent = s.titel || "Neuer Song";
     $("titel").value = s.titel;
@@ -1038,13 +1324,14 @@ $("konfliktLaden").addEventListener("click", async () => {
     daten = await api("GET", "daten");
     aufbauen();
     geaendert = false;
-    if (daten.songs.some(s => s.id === auswahl.id)) oeffnen(auswahl.id); else schliessen();
+    if (daten.songs.some(s => s.id === auswahl.id)) oeffnen(auswahl.id, true); else schliessen();
 });
 document.addEventListener("keydown", e => {
-    if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); modus === "setlisten" ? slSpeichern() : speichern(); }
+    if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); blatt ? blattSpeichern() : modus === "setlisten" ? slSpeichern() : speichern(); }
     if (e.key === "Escape" && $("auswahl").classList.contains("offen")) auswahlSchliessen();
+    if (e.key === "Escape" && blatt) blattSchliessen();
 });
-window.addEventListener("beforeunload", e => { if (geaendert) e.preventDefault(); });
+window.addEventListener("beforeunload", e => { if (geaendert || (blatt && blatt.geaendert)) e.preventDefault(); });
 
 $("loeschen").addEventListener("click", async () => {
     if (istNeu) { geaendert = false; return schliessen(); }
@@ -1069,10 +1356,13 @@ function setlistenZeigen() {
     const suche = $("suche").value.trim().toLowerCase();
     const band = $("bandFilter").value;
     // Wie in der App: „Aktiv“ zeigt die Gigs, „Proben“ die Proben-Setlisten, „Archiv“ alles Archivierte.
-    const ansicht = $("archivFilter").value, archiv = ansicht === "archiv";
-    const liste = daten.setlisten
-        .filter(s => !band || s.bandID === band)
-        .filter(s => s.archiviert === archiv && (archiv || !!s.probe === (ansicht === "proben")))
+    const ansicht = slTab;
+    const tabVon = s => s.archiviert ? "archiv" : s.probe ? "proben" : "aktiv";
+    const derBand = daten.setlisten.filter(s => !band || s.bandID === band);
+    $("slTabs").innerHTML = [["aktiv", "Aktiv"], ["proben", "Proben"], ["archiv", "Archiv"]].map(([wert, name]) =>
+        `<button type="button" data-tab="${wert}"${wert === slTab ? ' class="an"' : ""}>${name} (${derBand.filter(s => tabVon(s) === wert).length})</button>`).join("");
+    const liste = derBand
+        .filter(s => tabVon(s) === ansicht)
         .filter(s => !suche || s.name.toLowerCase().includes(suche))
         .sort((a, b) => (b.datum || "").localeCompare(a.datum || "") || a.name.localeCompare(b.name, "de"));
     // Unter „Proben“ steht oben die Wishlist: Songs, die eine Band in die Probe nehmen will (in der App die Glühbirne).
@@ -1081,22 +1371,18 @@ function setlistenZeigen() {
             .filter(x => x && (!suche || (x.titel + " " + x.kuenstler).toLowerCase().includes(suche)));
         if (!songs.length) return "";
         return `<div class="anzahl">💡 Wishlist · ${html(b.name)} · ${songs.length}</div>` + songs.map(x =>
-            `<div class="eintrag" style="justify-content: flex-start; cursor: default;">
-                <span class="bandstrich" style="background: ${farben[b.farbe] || "var(--gedimmt)"}"></span>
-                <div style="flex: 1; min-width: 0;"><div class="t">${html(x.titel)}</div><div class="k">${html(x.kuenstler || "")}</div></div>
-                <div class="ton">${html(x.tonart || "")}</div>
-            </div>`).join("");
+            songZeile(x, "wunsch", `<div class="ton">${html(b.name)}</div>`)).join("");
     }).join("");
-    $("liste").innerHTML = wuensche + `<div class="anzahl">${liste.length} Setlisten</div>` + liste.map(s => {
+    $("liste").innerHTML = wuensche + (liste.map(s => {
         const b = bandVon(s.bandID) || {};
         const anzahl = s.sets.reduce((n, set) => n + set.eintraege.length, 0);
-        return `<div class="eintrag${sl && s.id === sl.id ? " aktiv" : ""}" data-id="${s.id}" style="justify-content: flex-start;">
+        const minuten = Math.round(s.sets.reduce((t, set) => t + setDauer(set), 0) / 60);
+        return `<div class="eintrag" data-id="${s.id}">
             <span class="bandstrich" style="background: ${farben[b.farbe] || "var(--gedimmt)"}"></span>
-            <div style="flex: 1; min-width: 0;"><div class="datum">${s.datum || "ohne Datum"}</div>
-                <div class="t">${html(s.name)}</div><div class="k">${html(b.name || "")}${s.probe && archiv ? " · Probe" : ""}</div></div>
-            <div class="ton">${anzahl} Songs</div>
+            <div class="mitte"><div class="t"><b>${s.datum || "ohne Datum"}</b><span style="font-size: 15px; font-weight: 600;">${html(s.name)}</span></div>
+                <div class="k">${html([b.name, s.sets.length + " Sets", anzahl + " Songs", zahl(minuten) + " min", s.probe && s.archiviert ? "Probe" : ""].filter(Boolean).join(" · "))}</div></div>
         </div>`;
-    }).join("");
+    }).join("") || `<div class="leerhinweis">${suche ? "Keine Treffer." : "Hier gibt es noch keine Setlisten. Mit ＋ oben rechts legst du eine an."}</div>`);
 }
 
 function slOeffnen(id) {
@@ -1119,7 +1405,7 @@ function detailsZeigen(offen) {
 function slSchliessen() {
     sl = null;
     $("setEditor").classList.remove("offen");
-    $("leer").style.display = "";
+    detail(false);
     listeZeigen();
 }
 
@@ -1127,7 +1413,7 @@ function slNeuAnlegen() {
     const band = $("bandFilter").value || (daten.bands[0] || {}).id;
     if (!band) return alert("Es ist noch keine Band angelegt.");
     // Unter „Proben“ entsteht eine Probe, sonst eine normale Setliste.
-    const alsProbe = $("archivFilter").value === "proben";
+    const alsProbe = slTab === "proben";
     sl = { id: uuid(), name: alsProbe ? "Probe" : "Neue Setliste", bandID: band, datum: heute(),
         sets: [{ id: uuid(), name: "Set 1", eintraege: [], pauseMinuten: 0 }],
         archiviert: false, inStatistik: true, probe: alsProbe, version: "" };
@@ -1140,8 +1426,7 @@ function slNeuAnlegen() {
 }
 
 function slZeigen() {
-    $("leer").style.display = "none";
-    $("editor").classList.remove("offen");
+    detail(true);
     $("setEditor").classList.add("offen");
     $("slKonflikt").classList.remove("offen");
     $("slUeberschrift").textContent = sl.name || "Neue Setliste";
@@ -1270,10 +1555,11 @@ $("slVorschau").addEventListener("click", e => {
     } else if (knopf.dataset.song && verwerfenOk()) {
         // Zum Song im Song-Editor wechseln (Reiter „Songs“).
         geaendert = false;
-        document.querySelector('.reiter [data-modus="songs"]').click();
-        oeffnen(knopf.dataset.song);
+        modusWechseln("songs");
+        oeffnen(knopf.dataset.song, true);
     }
 });
+$("slZurueck").addEventListener("click", () => { if (verwerfenOk()) { geaendert = false; slSchliessen(); } });
 $("slDetailsKnopf").addEventListener("click", () => detailsZeigen(!$("slDetails").classList.contains("offen")));
 
 // Songansicht wie in der App und auf der Leseseite: Transponieren, Akkordzeilen, Liedtext mit Farbmarken.
@@ -1395,22 +1681,28 @@ const Vorschau = (() => {
         const singt = e.saengerID && daten.saenger.find(x => x.id === e.saengerID);
         const hatText = String(s.text || "").trim(), hatAkkorde = (s.abschnitte || []).length;
         const feld = (titel, wert) => "<span><i>" + titel + "</i>" + wert + "</span>";
-        const angaben = [singt ? feld("SÄNGER", '<span class="singt">' + html(singt.name) + "</span>") : "",
+        // In der Songliste (ohne Band) wählt man hier den Sänger; die Ansicht springt in seine Tonart.
+        const zurWahl = bandID ? [] : (s.saenger || []).map(x => daten.saenger.find(y => y.id === x.saengerID)).filter(Boolean);
+        const saengerWahl = '<select data-ansicht="saenger" aria-label="Sänger"><option value="">wählen</option>' + zurWahl.map(x =>
+            '<option value="' + x.id + '"' + (x.id === e.saengerID ? " selected" : "") + ">" + html(x.name) + "</option>").join("") + "</select>";
+        const angaben = [zurWahl.length ? feld("SÄNGER", saengerWahl) : singt ? feld("SÄNGER", '<span class="singt">' + html(singt.name) + "</span>") : "",
             s.bpm ? feld("TEMPO", html(s.bpm) + " bpm") : "", s.taktart ? feld("TAKT", html(s.taktart)) : "",
             rhythmenVon(s).length ? feld("RHYTHMUS", html(rhythmenVon(s).join(", "))) : ""].filter(Boolean).join("");
-        const zettel = String((s.notizen || {})[bandID] || "").trim();
+        const zettel = Object.entries(s.notizen || {}).filter(([id, text]) => String(text).trim() && (!bandID || kennung(id) === kennung(bandID)))
+            .map(([id, text]) => (bandID ? "" : ((bandVon(id) || {}).name || "") + ": ") + String(text).trim()).join("\n");
         const leer = was => '<div class="vleer" style="padding-top: 40px;">Zu diesem Song gibt es noch ' + was + ".</div>";
         const inhalt = art === "text" ? (hatText ? textBloecke(s.text).map(textBlock).join("") : leer("keinen Text"))
             : art === "akkorde" ? (hatAkkorde ? s.abschnitte.map(a => akkordBlock(a, schritte, mitB)).join("") : leer("keine Akkorde"))
             : (hatText || hatAkkorde ? beides(s, schritte, mitB) : leer("keinen Inhalt"));
         const wahl = [["beides", "Beides"], ["akkorde", "Akkorde"], ["text", "Text"]].map(([wert, name]) =>
             '<button type="button" data-art="' + wert + '"' + (wert === art ? ' class="an"' : "") + ">" + name + "</button>").join("");
-        return '<div class="vkopf"><div class="oben"><div class="gross"><b>' + html(tonartText(tonart) || "–") + "</b><span>TONART</span></div>"
+        return '<div class="vkopf">' + (bandID ? "" : '<button type="button" class="knopf klein nurschmal" data-zurueck="1" style="margin-bottom: 10px;">‹ Songs</button>')
+            + '<div class="oben"><div class="gross"><b>' + html(tonartText(tonart) || "–") + "</b><span>TONART</span></div>"
             + '<div class="trenner"></div><div class="wer"><b>' + html(s.titel) + "</b>" + (s.kuenstler ? "<span>" + html(s.kuenstler) + "</span>" : "") + "</div>"
             + (e.modus ? '<div class="modusgross">' + html(e.modus) + "</div>" : "") + "</div>"
             + (angaben ? '<div class="angaben">' + angaben + "</div>" : "")
             + '<div class="werkzeug"><div class="reiter">' + wahl + '</div><span style="flex: 1;"></span>'
-            + '<button type="button" class="knopf klein" data-song="' + html(s.id) + '">✎ Song bearbeiten</button></div></div>'
+            + '<button type="button" class="knopf klein" data-song="' + html(s.id) + '">✎ ' + (bandID ? "Song bearbeiten" : "Bearbeiten") + "</button></div></div>"
             + (zettel ? '<div class="vzettel"><span aria-hidden="true">✎</span><b>' + html(zettel) + "</b></div>" : "")
             + inhalt;
     }
@@ -1559,10 +1851,7 @@ function auswahlZeigen() {
     const hinter = sl.sets.flatMap(x => x.eintraege).find(y => y.id === auswahlNach);
     const wohin = hinter ? "hinter „" + ((songVon(hinter.songID) || {}).titel || "") + "“" : "ans Ende von " + sl.sets[auswahlSet].name;
     $("auswahlListe").innerHTML = `<div class="anzahl">${songs.length} Songs von ${html((bandVon(sl.bandID) || {}).name || "")} → ${html(wohin)}</div>` +
-        songs.map(s => `<div class="eintrag${benutzt.has(s.id) ? " benutzt" : ""}" data-id="${s.id}">
-            <div><div class="t">${html(s.titel)}</div><div class="k">${html(s.kuenstler)}</div></div>
-            <div class="ton">${html(s.tonart)}${s.bpm ? " · " + s.bpm : ""} <span class="plus">＋</span></div>
-        </div>`).join("");
+        songs.map(s => songZeile(s, benutzt.has(s.id) ? "benutzt" : "", '<span class="plus">＋</span>')).join("");
 }
 $("auswahlSuche").addEventListener("input", auswahlZeigen);
 $("auswahlFertig").addEventListener("click", auswahlSchliessen);
@@ -1627,6 +1916,266 @@ $("slLoeschen").addEventListener("click", async () => {
     } catch (fehler) { meldung(fehler.message, "fehler"); }
 });
 
+// MARK: Verwalten (Bands, Sänger, Tags, Genre, Rhythmus)
+
+// Je Reiter: Art der Zeile auf dem Server, Titel und Beschriftungen. Regeln wie in der App.
+const VERWALTEN = {
+    band:     { art: "band", titel: "Bands", neu: "Neue Band", einzahl: "Band" },
+    saenger:  { art: "saenger", titel: "Sänger", neu: "Neuer Sänger", einzahl: "Sänger" },
+    tag:      { art: "merkmal", titel: "Tags", neu: "Neuer Tag", einzahl: "Tag" },
+    genre:    { art: "merkmal", titel: "Genre", neu: "Neues Genre", einzahl: "Genre" },
+    rhythmus: { art: "merkmal", titel: "Rhythmus", neu: "Neuer Rhythmus", einzahl: "Rhythmus" }
+};
+let vTab = "band";
+let blatt = null;   // geöffnetes Blatt: { tab, inhalt, version, neu, geaendert, suche, alle }
+
+const verwaltet = tab => tab === "band" ? daten.bands : tab === "saenger" ? daten.saenger : daten.merkmale.filter(m => m.kategorie === tab);
+function hatSong(tab, id, song) {
+    if (tab === "band") return song.bandIDs.includes(id);
+    if (tab === "saenger") return song.saenger.some(t => t.saengerID === id);
+    return song.merkmalIDs.includes(id);
+}
+const songAnzahl = (tab, id) => daten.songs.filter(s => hatSong(tab, id, s)).length;
+const songsText = n => n === 1 ? "1 Song" : zahl(n) + " Songs";
+
+function verwaltenZeigen() {
+    $("vTabs").innerHTML = Object.entries(VERWALTEN).map(([tab, v]) =>
+        `<button type="button" data-tab="${tab}"${tab === vTab ? ' class="an"' : ""}>${v.titel} (${verwaltet(tab).length})</button>`).join("");
+    $("vNeu").textContent = "＋ " + VERWALTEN[vTab].neu;
+    const mitKuerzel = vTab === "band" || vTab === "saenger";
+    // Archivierte Sänger stehen am Ende.
+    const liste = [...verwaltet(vTab)].sort((a, b) => !!a.archiviert - !!b.archiviert);
+    $("vInhalt").innerHTML = liste.map(x => {
+        const anzahl = songsText(songAnzahl(vTab, x.id));
+        const unter = vTab === "saenger"
+            ? [x.geschlecht ? x.geschlecht.toUpperCase() : "M/W fehlt", x.rolle, anzahl, x.archiviert ? "archiviert" : ""].filter(Boolean).join(" · ") : anzahl;
+        const punkt = vTab === "genre" ? (/^[0-9a-f]{6}$/i.test(x.farbeHex || "") ? "#" + x.farbeHex : "rgba(255,255,255,.15)") : farben[(kategorien.find(k => k[0] === vTab) || [])[2]];
+        return `<button type="button" class="kachel${x.archiviert ? " archiviert" : ""}" data-id="${x.id}">
+            ${mitKuerzel ? `<span class="kuerzel" style="background: ${farben[x.farbe] || "var(--gedimmt)"}">${html(x.name.slice(0, 2).toUpperCase())}</span>`
+                         : `<span class="farbpunkt" style="background: ${punkt}"></span>`}
+            <div><b>${html(x.name)}</b><small>${html(unter)}</small></div></button>`;
+    }).join("") || '<p class="hilfe">Noch nichts angelegt.</p>';
+}
+$("vTabs").addEventListener("click", e => { if (e.target.dataset.tab) { vTab = e.target.dataset.tab; verwaltenZeigen(); } });
+$("vNeu").addEventListener("click", () => blattOeffnen(null));
+$("vInhalt").addEventListener("click", e => { const k = e.target.closest(".kachel"); if (k) blattOeffnen(k.dataset.id); });
+
+/// Öffnet einen Eintrag zum Bearbeiten; ohne ID entsteht ein neuer im gewählten Reiter.
+function blattOeffnen(id) {
+    const alt = id && roh.get(kennung(id));
+    if (id && (!alt || alt.geloescht)) return;
+    const leer = vTab === "band" ? { name: "", farbe: "koralle" }
+        : vTab === "saenger" ? { name: "", rolle: "", farbe: "koralle", archiviert: false }
+        : { kategorie: vTab, name: "" };
+    blatt = { tab: vTab, inhalt: alt ? structuredClone(alt.inhalt) : { id: uuid(), ...leer }, version: alt ? alt.version : "",
+              neu: !alt, geaendert: false, suche: "", alle: false };
+    blattZeigen();
+    $("blatt").classList.add("offen");
+    if (!alt) $("bName").focus();
+}
+
+function blattSchliessen(ohneFrage = false) {
+    if (!ohneFrage && blatt.geaendert && !confirm("Ungespeicherte Änderungen verwerfen?")) return;
+    blatt = null;
+    $("blatt").classList.remove("offen");
+}
+
+function blattZeigen() {
+    const { tab, inhalt: x, neu } = blatt, v = VERWALTEN[tab];
+    const farbe = `<div class="feld">Farbe<div class="farbwahl">${Object.entries(farben).map(([name, wert]) =>
+        `<button type="button" data-farbe="${name}" aria-label="${name}" aria-pressed="${x.farbe === name}" style="background: ${wert}"${x.farbe === name ? ' class="an"' : ""}></button>`).join("")}</div></div>`;
+    const saenger = `
+        <div class="feld">Stimme (Pflicht, der Gig-Planer wechselt damit zwischen M und W)
+            <div class="reiter" style="max-width: 320px;">${[["m", "Männlich (M)"], ["w", "Weiblich (W)"]].map(([wert, name]) =>
+                `<button type="button" data-stimme="${wert}"${x.geschlecht === wert ? ' class="an"' : ""}>${name}</button>`).join("")}</div></div>
+        <label class="feld">Rolle <input type="text" id="bRolle" placeholder="z. B. Lead, Backing" value="${html(x.rolle || "")}"></label>`;
+    const genre = `<div class="feld">Farbe der Songtitel in der Songliste<div class="farbwahl">
+        <input type="color" id="bGenreFarbe" value="#${/^[0-9a-f]{6}$/i.test(x.farbeHex || "") ? x.farbeHex : "FFFFFF"}">
+        <span>${x.farbeHex ? "" : "keine Farbe gewählt"}</span>
+        ${x.farbeHex ? '<button type="button" data-aktion="keineFarbe" class="knopf klein" style="width: auto; height: auto; border: 1px solid var(--rand); border-radius: 10px;">Keine Farbe</button>' : ""}</div></div>`;
+    $("blattFenster").innerHTML = `
+        <div class="bkopf"><button class="knopf" data-aktion="zu">Schließen</button>
+            <b>${html(neu ? v.neu : x.name)}</b>
+            <button class="knopf haupt" data-aktion="speichern" id="bSpeichern"${blatt.geaendert ? "" : " disabled"}>Speichern</button></div>
+        <div class="binhalt"><p id="bFehler" role="alert"></p><div class="bfelder">
+            <label class="feld">Name <input type="text" id="bName" value="${html(x.name)}" autocomplete="off"></label>
+            ${tab === "saenger" ? saenger : ""}${tab === "band" || tab === "saenger" ? farbe : ""}${tab === "genre" ? genre : ""}
+            ${tab === "saenger" ? `<label class="haken"><input type="checkbox" id="bArchiv"${x.archiviert ? " checked" : ""}> Archiviert (nicht mehr dabei, Zuordnungen bleiben erhalten)</label>` : ""}
+            ${neu ? "" : `<div><button class="knopf gefahr" data-aktion="loeschen" id="bLoeschen">${v.einzahl} löschen</button></div>`}
+        </div>
+        ${neu ? '<p class="hilfe">Nach dem Speichern kannst du hier gleich Songs zuweisen.</p>' : `
+            <div class="bsongkopf"><input type="search" id="bSuche" placeholder="Titel oder Künstler" value="${html(blatt.suche)}">
+                <div class="reiter"><button type="button" data-alle="0">Zugewiesen</button><button type="button" data-alle="1">Alle</button></div></div>
+            <div class="hilfe" id="bAnzahl"></div><div id="bSongs"></div>`}</div>`;
+    if (!neu) blattSongsZeigen();
+}
+
+function blattSongsZeigen() {
+    if (!blatt || blatt.neu || !$("bSongs")) return;
+    const { tab, inhalt: x } = blatt, suche = blatt.suche.trim().toLowerCase();
+    document.querySelectorAll("#blatt [data-alle]").forEach(b => b.classList.toggle("an", (b.dataset.alle === "1") === blatt.alle));
+    const liste = daten.songs.filter(s => blatt.alle || hatSong(tab, x.id, s))
+        .filter(s => !suche || (s.titel + " " + s.kuenstler).toLowerCase().includes(suche))
+        .sort((a, b) => a.titel.localeCompare(b.titel, "de"));
+    $("bAnzahl").textContent = `${zahl(songAnzahl(tab, x.id))} von ${songsText(daten.songs.length)} zugewiesen. Antippen weist zu oder nimmt weg und speichert sofort.`;
+    $("bSongs").innerHTML = liste.map(s => {
+        const an = hatSong(tab, x.id, s), tag = tab === "saenger" && s.saenger.find(t => t.saengerID === x.id);
+        return `<div class="bsong" data-id="${s.id}" role="checkbox" aria-checked="${an}" tabindex="0"><div class="mitte"><b>${html(s.titel)}</b><span>${html(s.kuenstler)}</span></div>
+            ${tag ? `<select title="Eigene Tonart des Sängers">${tonartOptionen(tag.tonart || "", "wie Song")}</select>` : ""}
+            <span class="wahl${an ? " an" : ""}">${an ? "✓" : ""}</span></div>`;
+    }).join("") || `<p class="hilfe">${suche ? "Keine Treffer." : "Noch keine Songs zugewiesen. Unter „Alle“ findest du alle Songs."}</p>`;
+}
+
+function blattGeaendert(neuZeichnen = false) {
+    blatt.geaendert = true;
+    $("bFehler").textContent = "";
+    if (neuZeichnen) blattZeigen(); else $("bSpeichern").disabled = false;
+}
+
+/// Ändert die Zuordnung eines Songs und speichert sofort (wie das Häkchen in der App).
+async function zuordnen(zeile, aendern) {
+    const song = songVon(zeile.dataset.id);
+    if (!song || zeile.classList.contains("wartet")) return;
+    const kopie = structuredClone(song);
+    aendern(kopie);
+    zeile.classList.add("wartet");
+    $("bFehler").textContent = "";
+    let fehlerText = "";
+    try {
+        const antwort = await api("PUT", "songs/" + song.id, { song: kopie, version: song.version });
+        daten.songs[daten.songs.findIndex(s => s.id === song.id)] = antwort.song;
+        daten.stand = antwort.stand;
+    } catch (fehler) {
+        fehlerText = fehler.message;
+        if (fehler.status === 409) {
+            daten = await api("GET", "daten").catch(() => daten);
+            fehlerText = `„${song.titel}“ wurde gerade von jemand anderem geändert. Bitte noch einmal antippen.`;
+        }
+    }
+    listeZeigen();
+    if (!blatt) return;
+    $("bFehler").textContent = fehlerText;
+    blattSongsZeigen();
+}
+
+async function blattSpeichern(erzwingen = false) {
+    if (!blatt || !blatt.geaendert || blatt.laeuft) return;
+    const aktuell = blatt, { tab, inhalt: x } = aktuell, v = VERWALTEN[tab];
+    const name = x.name.trim();
+    const falsch = !name ? "Der Name fehlt." : tab === "saenger" && !x.geschlecht ? "Bitte die Stimme wählen (M oder W)."
+        : verwaltet(tab).some(y => y.id !== x.id && y.name.trim().toLowerCase() === name.toLowerCase()) ? `„${name}“ gibt es schon.` : "";
+    if (falsch) { $("bFehler").textContent = falsch; return; }
+    x.name = name;
+    aktuell.laeuft = true;
+    $("bSpeichern").disabled = true;
+    try {
+        const zeile = await zeileSchreiben(v.art, x.id, x, tab === "band" ? [x.id] : [], aktuell.version, erzwingen);
+        daten = datenBauen();
+        aktuell.laeuft = false;
+        aufbauen();
+        if (blatt !== aktuell) return;
+        // Ein neuer Eintrag bleibt offen, damit man gleich Songs zuweisen kann; eine Änderung ist fertig.
+        if (!aktuell.neu) return blattSchliessen(true);
+        Object.assign(aktuell, { inhalt: structuredClone(zeile.inhalt), version: zeile.version, neu: false, geaendert: false, alle: true });
+        blattZeigen();
+    } catch (fehler) {
+        aktuell.laeuft = false;
+        if (blatt !== aktuell) return;
+        $("bSpeichern").disabled = false;
+        if (fehler.status === 409 && confirm("Dieser Eintrag wurde inzwischen von jemand anderem geändert. Mit deiner Fassung überschreiben?")) return blattSpeichern(true);
+        $("bFehler").textContent = fehler.status === 409 ? "Nicht gespeichert: inzwischen von jemand anderem geändert." : fehler.message;
+    }
+}
+
+/// Löscht den Eintrag und räumt ihn wie die App aus allen Songs; eine Band nimmt ihre Setlisten mit.
+async function blattLoeschen() {
+    const { tab, inhalt: x } = blatt, v = VERWALTEN[tab], n = songAnzahl(tab, x.id);
+    const aus = n === 1 ? "1 Song" : zahl(n) + " Songs";
+    const setlisten = daten.setlisten.filter(s => s.bandID === x.id).length;
+    const folgen = tab === "band"
+        ? (setlisten ? `ACHTUNG: ${setlisten === 1 ? "1 Setliste dieser Band wird" : setlisten + " Setlisten dieser Band werden"} mitgelöscht (auch im Archiv). ` : "Die Band hat keine Setlisten. ") + `Die Zuordnung verschwindet aus ${aus}, die Songs bleiben erhalten.`
+        : tab === "saenger" ? `Zuordnung und Tonarten verschwinden aus ${n === 1 ? "1 Song" : zahl(n) + " Songs"}. Wer nur nicht mehr dabei ist, lässt sich stattdessen archivieren.`
+        : `${v.einzahl} verschwindet aus ${aus}.`;
+    if (!confirm(`${v.einzahl} „${x.name}“ löschen?\n\n${folgen}\n\nDas gilt für alle in der Band und lässt sich nicht einfach rückgängig machen.`)) return;
+    $("bLoeschen").disabled = true;
+    $("bLoeschen").textContent = "Wird gelöscht …";
+    try {
+        // Frischer Stand, damit niemandes neueste Änderung an einem Song verloren geht.
+        await allesLaden();
+        await zeileLoeschen(x.id);
+        const gleich = id => kennung(id) === kennung(x.id), zeilen = [];
+        for (const z of roh.values()) {
+            if (z.geloescht) continue;
+            const i = z.inhalt;
+            const zeile = (inhalt, bands, geloescht = false) => zeilen.push({ id: z.id, art: z.art, band_ids: bands, inhalt, geloescht });
+            if (z.art === "setliste" && tab === "band" && gleich(i.bandID)) zeile(i, z.band_ids, true);
+            if (z.art !== "song") continue;
+            if (tab === "band" && (i.bandIDs || []).some(gleich)) {
+                const bandIDs = i.bandIDs.filter(id => !gleich(id));
+                zeile({ ...i, bandIDs }, bandIDs);
+            } else if (tab === "saenger" && paare(i.saenger).some(([id]) => gleich(id))) {
+                zeile({ ...i, saenger: paare(i.saenger).filter(([id]) => !gleich(id)).flat() }, z.band_ids);
+            } else if (v.art === "merkmal" && (i.merkmalIDs || []).some(gleich)) {
+                zeile({ ...i, merkmalIDs: i.merkmalIDs.filter(id => !gleich(id)) }, z.band_ids);
+            }
+        }
+        for (let k = 0; k < zeilen.length; k += 100) {
+            const rueck = await server("POST", `/rest/v1/datensatz?on_conflict=id&select=${SPALTEN}`, zeilen.slice(k, k + 100),
+                                       "resolution=merge-duplicates,return=representation");
+            for (const z of rueck || []) roh.set(kennung(z.id), z);
+        }
+        blattSchliessen(true);
+    } catch (fehler) {
+        blattZeigen();
+        $("bFehler").textContent = "Nicht vollständig gelöscht: " + fehler.message;
+    }
+    daten = datenBauen();
+    aufbauen();
+}
+
+$("blatt").addEventListener("click", e => {
+    if (e.target === $("blatt")) return blattSchliessen();
+    const knopf = e.target.closest("button");
+    if (knopf) {
+        const { aktion, farbe, stimme, alle } = knopf.dataset;
+        if (aktion === "zu") blattSchliessen();
+        else if (aktion === "speichern") blattSpeichern();
+        else if (aktion === "loeschen") blattLoeschen();
+        else if (aktion === "keineFarbe") { delete blatt.inhalt.farbeHex; blattGeaendert(true); }
+        else if (farbe) { blatt.inhalt.farbe = farbe; blattGeaendert(true); }
+        else if (stimme) { blatt.inhalt.geschlecht = stimme; blattGeaendert(true); }
+        else if (alle) { blatt.alle = alle === "1"; blattSongsZeigen(); }
+        return;
+    }
+    const zeile = e.target.closest(".bsong");
+    if (zeile && e.target.tagName !== "SELECT" && e.target.tagName !== "OPTION") zuordnungUmschalten(zeile);
+});
+function zuordnungUmschalten(zeile) {
+    const { tab, inhalt: x } = blatt;
+    zuordnen(zeile, s => {
+        if (tab === "band") s.bandIDs = umschalten(s.bandIDs, x.id);
+        else if (tab === "saenger") s.saenger = hatSong(tab, x.id, s) ? s.saenger.filter(t => t.saengerID !== x.id) : [...s.saenger, { saengerID: x.id, tonart: null }];
+        else s.merkmalIDs = umschalten(s.merkmalIDs, x.id);
+    });
+}
+$("blatt").addEventListener("keydown", e => {
+    if ((e.key === " " || e.key === "Enter") && e.target.classList.contains("bsong")) { e.preventDefault(); zuordnungUmschalten(e.target); }
+    else if (e.key === "Enter" && (e.target.id === "bName" || e.target.id === "bRolle")) blattSpeichern();
+});
+$("blatt").addEventListener("input", e => {
+    if (e.target.id === "bName") { blatt.inhalt.name = e.target.value; blattGeaendert(); }
+    else if (e.target.id === "bRolle") { blatt.inhalt.rolle = e.target.value; blattGeaendert(); }
+    else if (e.target.id === "bSuche") { blatt.suche = e.target.value; blattSongsZeigen(); }
+});
+$("blatt").addEventListener("change", e => {
+    if (e.target.id === "bArchiv") { blatt.inhalt.archiviert = e.target.checked; blattGeaendert(); }
+    else if (e.target.id === "bGenreFarbe") { blatt.inhalt.farbeHex = e.target.value.slice(1).toUpperCase(); blattGeaendert(true); }
+    else if (e.target.closest(".bsong")) {
+        const id = blatt.inhalt.id, wert = e.target.value || null;
+        zuordnen(e.target.closest(".bsong"), s => { s.saenger.find(t => t.saengerID === id).tonart = wert; });
+    }
+});
+
 // MARK: Hilfsfunktionen
 
 /// Eigene UUID in Großbuchstaben, wie die App sie schreibt.
@@ -1676,7 +2225,7 @@ $("loginForm").addEventListener("submit", async e => {
         $("loginFehler").textContent = fehler.status === 400 ? "E-Mail oder Passwort falsch." : "Keine Verbindung zum Server.";
     }
 });
-$("abmelden").addEventListener("click", () => { if (verwerfenOk()) { geaendert = false; sitzungEnde(); } });
+$("abmelden").addEventListener("click", () => { if (confirm("Abmelden?") && verwerfenOk()) { geaendert = false; sitzungEnde(); } });
 
 // MARK: Liedtext einfügen
 
@@ -1806,6 +2355,7 @@ const ARTEN = { song: "Song", setliste: "Setliste", band: "Band", saenger: "Sän
 // Interne Bezeichnungen sollen in der Historie nicht als Feldname auftauchen.
 const FELDER = { titel: "Titel", kuenstler: "Künstler", tonart: "Tonart", bpm: "BPM", taktart: "Taktart", dauerSekunden: "Dauer (s)", text: "Liedtext",
                  abschnitte: "Akkorde", bandIDs: "Bands", merkmalIDs: "Merkmale", saenger: "Sänger", bewertung: "Häufigkeit", stellenwert: "Hit-Faktor", energiestufen: "Energie",
+                 farbe: "Farbe", farbeHex: "Farbe", rolle: "Rolle", geschlecht: "Stimme",
                  name: "Name", bandID: "Band", datum: "Datum", sets: "Sets", archiviert: "Archiviert", inStatistik: "In Statistik", probe: "Probe" };
 
 async function adminOeffnen() {
