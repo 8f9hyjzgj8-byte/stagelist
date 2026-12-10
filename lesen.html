@@ -27,6 +27,7 @@ header { position: sticky; top: 0; z-index: 5; display: flex; align-items: cente
   background: var(--leiste); border-bottom: 1px solid var(--rand); }
 header .titel { flex: 1; min-width: 0; }
 header .titel b { display: block; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header .titel b.zwei { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.2; }
 header .titel span { display: block; font-size: 12px; color: var(--gedimmt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .knopf { min-width: 44px; height: 44px; padding: 0 12px; border-radius: 12px; background: rgba(255,255,255,.08);
   display: inline-flex; align-items: center; justify-content: center; font-weight: 600; }
@@ -40,6 +41,9 @@ main { max-width: 900px; margin: 0 auto; padding: 14px; }
 .karte { display: block; width: 100%; margin-bottom: 12px; padding: 16px; border-radius: 16px;
   background: var(--karte); border: 1px solid var(--rand); border-left: 5px solid var(--bandfarbe, var(--rand)); }
 .karte b { display: block; font-size: 20px; }
+.karte b i { margin-right: 6px; font-style: normal; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.karte b .marke { display: inline-block; margin: 0 0 0 4px; vertical-align: 2px; }
+.karte b em { font-style: normal; font-size: 17px; font-weight: 600; color: rgba(243,241,234,.88); }
 .karte span { display: block; margin-top: 2px; color: var(--gedimmt); font-size: 14px; }
 h2.gruppe { margin: 18px 4px 10px; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--gedimmt); }
 h2.gruppe:first-child { margin-top: 4px; }
@@ -469,10 +473,15 @@ function html(text) {
 function klein(id) { return String(id || "").toLowerCase(); }
 function farbe(name) { return FARBEN[name] || ""; }
 // Die App speichert Daten als Sekunden seit dem 1.1.2001.
-function datumText(sekunden, mitTag = true) {
-  if (typeof sekunden !== "number") return "ohne Datum";
-  const d = new Date((sekunden + 978307200) * 1000);
-  return d.toLocaleDateString("de-DE", mitTag ? { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" } : { day: "2-digit", month: "2-digit", year: "numeric" });
+function datumVon(sekunden) { return typeof sekunden === "number" ? new Date((sekunden + 978307200) * 1000) : null; }
+// Wie in der App: „2026-12-11“, steht überall vor dem Namen der Setliste.
+function datumText(sekunden) {
+  const d = datumVon(sekunden);
+  return d ? d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") : "ohne Datum";
+}
+function wochentag(sekunden) {
+  const d = datumVon(sekunden);
+  return d ? d.toLocaleDateString("de-DE", { weekday: "long" }) : "";
 }
 function dauerText(sekunden) {
   const m = Math.round(sekunden / 60);
@@ -630,6 +639,8 @@ function mixHTML(s, schritte, mitB) {
 const haupt = document.getElementById("haupt");
 function kopf(titel, unter, zurueck, schrift, splitMoeglich = false, imSong = false) {
   document.getElementById("kopfTitel").textContent = titel;
+  // Datum und Name einer Setliste dürfen am Handy zwei Zeilen brauchen.
+  document.getElementById("kopfTitel").classList.toggle("zwei", zurueck && !schrift);
   document.getElementById("kopfUnter").textContent = unter || "";
   document.getElementById("zurueck").hidden = !zurueck;
   document.getElementById("kleiner").hidden = document.getElementById("groesser").hidden = !schrift;
@@ -701,8 +712,8 @@ function uebersichtZeigen() {
   const karte = l => {
     const band = (daten.bands || {})[klein(l.bandID)], anzahl = alleEintraege(l).length;
     return '<button class="karte" data-liste="' + html(l.id) + '"' + (band && farbe(band.farbe) ? ' style="--bandfarbe:' + farbe(band.farbe) + '"' : "") + ">"
-      + "<b>" + html(l.name || "Ohne Namen") + (live && klein(live.setlisteID) === klein(l.id) ? ' <span class="marke jetzt">Live</span>' : "") + "</b><span>" + html(datumText(l.datum)) + (band ? " · " + html(band.name) : "")
-      + " · " + l.sets.length + (l.sets.length === 1 ? " Set" : " Sets") + " · " + anzahl + (anzahl === 1 ? " Song" : " Songs") + "</span></button>";
+      + "<b><i>" + html(datumText(l.datum)) + "</i> <em>" + html(l.name || "Ohne Namen") + "</em>" + (live && klein(live.setlisteID) === klein(l.id) ? ' <span class="marke jetzt">Live</span>' : "") + "</b><span>" + html([wochentag(l.datum), (band || {}).name].filter(Boolean).map(t => t + " · ").join(""))
+      + l.sets.length + (l.sets.length === 1 ? " Set" : " Sets") + " · " + anzahl + (anzahl === 1 ? " Song" : " Songs") + "</span></button>";
   };
   // Zuerst nur die Setlisten für Auftritte. Proben liegen in einem eigenen Reiter, den es nur gibt, wenn es Proben gibt.
   const gigs = listen.filter(l => !l.probe), proben = listen.filter(l => l.probe);
@@ -776,7 +787,7 @@ function playlistKopfHTML(l, p, wie) {
 
 function setlisteZeigen(l) {
   const band = (daten.bands || {})[klein(l.bandID)];
-  kopf(l.name || "Setliste", datumText(l.datum) + (band ? " · " + band.name : "") + " · " + standText(), true, false);
+  kopf(datumText(l.datum) + "  " + (l.name || "Setliste"), [wochentag(l.datum), (band || {}).name, standText()].filter(Boolean).join(" · "), true, false);
   const p = playlist(l), alle = p ? p.alle : flach(l), wie = { flagge: !!p && leiter() };
   // Im Live-Betrieb zeigt jedes Set nur, was noch kommt; Sets ohne offene Songs fallen weg.
   const sichtbar = p ? new Set(p.rest) : null;

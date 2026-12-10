@@ -95,6 +95,7 @@
     .kuenstler span { font-size: 13px; font-weight: 600; color: var(--gedimmt); }
     .kuenstler i { font-style: normal; color: var(--gedimmt); transition: transform .15s; }
     .kuenstler.auf { background: var(--karte-hoch); } .kuenstler.auf i { transform: rotate(90deg); }
+    .ordnerinhalt { margin: 0 0 10px 12px; padding-left: 14px; border-left: 2px solid var(--rand); }
     .anzahl { color: var(--gedimmt); font-size: 13px; padding: 10px 14px 4px; }
 
     .eintrag.wunsch { cursor: default; }
@@ -601,6 +602,7 @@ let modus = "songs";       // „songs“, „setlisten“ oder „verwalten“
 let imEditor = false;      // Song: Ansicht wie in der App oder Bearbeiten
 let sortierung = "titel";  // Songliste nach „titel“ oder „kuenstler“
 let offenerKuenstler = null;
+let probenOffen = false;   // Archiv: Ordner „Proben“ aufgeklappt
 let slTab = "aktiv";       // „aktiv“, „proben“ oder „archiv“
 let ansichtSaenger = null; // Songansicht: Sänger, dessen Tonart gezeigt wird
 let sl = null;             // Kopie der gewählten Setliste, wird bearbeitet
@@ -1010,6 +1012,7 @@ function statusZeigen() {
 }
 
 $("liste").addEventListener("click", e => {
+    if (e.target.closest("[data-probenordner]")) { probenOffen = !probenOffen; return listeZeigen(); }
     const kuenstler = e.target.closest("[data-kuenstler]");
     if (kuenstler) {
         offenerKuenstler = kuenstler.classList.contains("auf") ? null : kuenstler.dataset.kuenstler;
@@ -1434,7 +1437,7 @@ function setlistenZeigen() {
         return `<div class="anzahl">💡 Wishlist · ${html(b.name)} · ${songs.length}</div>` + songs.map(x =>
             songZeile(x, "wunsch", `<div class="ton">${html(b.name)}</div>`)).join("");
     }).join("");
-    $("liste").innerHTML = wuensche + (liste.map(s => {
+    const zeile = s => {
         const b = bandVon(s.bandID) || {};
         const anzahl = s.sets.reduce((n, set) => n + set.eintraege.length, 0);
         const minuten = Math.round(s.sets.reduce((t, set) => t + setDauer(set), 0) / 60);
@@ -1443,7 +1446,12 @@ function setlistenZeigen() {
             <div class="mitte"><div class="t"><b>${s.datum || "ohne Datum"}</b><span style="font-size: 15px; font-weight: 600;">${html(s.name)}</span></div>
                 <div class="k">${html([b.name, s.sets.length + " Sets", anzahl + " Songs", zahl(minuten) + " min", s.probe && s.archiviert ? "Probe" : ""].filter(Boolean).join(" · "))}</div></div>
         </div>`;
-    }).join("") || `<div class="leerhinweis">${suche ? "Keine Treffer." : "Hier gibt es noch keine Setlisten. Mit ＋ oben rechts legst du eine an."}</div>`);
+    };
+    // Im Archiv liegen die Proben in einem eigenen Ordner zum Aufklappen (wie in der App); bei einer Suche ist er offen.
+    const ordner = ansicht === "archiv" ? liste.filter(s => s.probe) : [], auf = probenOffen || !!suche;
+    const proben = !ordner.length ? "" : `<button type="button" class="kuenstler${auf ? " auf" : ""}" data-probenordner="1" aria-expanded="${auf}">
+        <i>›</i><b>Proben</b><span>${ordner.length === 1 ? "1 Probe" : ordner.length + " Proben"}</span></button>` + (auf ? `<div class="ordnerinhalt">${ordner.map(zeile).join("")}</div>` + (ordner.length < liste.length ? '<div class="anzahl">Setlisten</div>' : "") : "");
+    $("liste").innerHTML = wuensche + proben + (liste.filter(s => !ordner.includes(s)).map(zeile).join("") || (proben ? "" : `<div class="leerhinweis">${suche ? "Keine Treffer." : "Hier gibt es noch keine Setlisten. Mit ＋ oben rechts legst du eine an."}</div>`));
 }
 
 function slOeffnen(id) {
