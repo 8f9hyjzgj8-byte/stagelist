@@ -334,6 +334,10 @@
     #auswahlListe .eintrag.auf .pfeil { transform: rotate(90deg); }
     #auswahlListe .eintrag.innen { margin-left: 28px; }
     #auswahlListe .ganz { flex: none; }
+    #auswahlListe .allezeile { display: flex; align-items: center; gap: 10px; } #auswahlListe .allezeile span { flex: 1; min-width: 0; }
+    #auswahlListe .allezeile button { flex: none; color: var(--text); }
+    @media (max-width: 480px) { #auswahl .quellen { padding: 10px 8px 0; } #auswahl .quellen .reiter { gap: 0; padding: 3px; }
+        #auswahl .quellen .reiter button { padding: 6px 3px; font-size: 13px; } }
 
     /* Admin: Historie und Mitglieder */
     #admin { display: none; position: fixed; inset: 0; background: var(--hg); z-index: 20; flex-direction: column; }
@@ -1878,11 +1882,12 @@ $("sets").addEventListener("dragend", () => { gezogen = null; zielMarkenWeg(); }
 
 // Songs hinzufügen: aus allen Songs der Band, einer anderen Setliste, einem Smartfilter oder einem Medley (wie in der App).
 let auswahlSet = 0, auswahlNach = null;
-let quelle = "songs";        // „songs“, „setliste“, „filter“ oder „medley“
+let quelle = "songs";        // „songs“, „wunsch“, „setliste“, „filter“ oder „medley“
 let quelleID = null;         // gewählte Setliste oder gewählter Smartfilter
 let offenesMedley = null;
 let frisch = null;           // eben hinzugefügt: kurze Bestätigung ✓ in der Zeile
-const QUELLEN = [["songs", "Songs", "Song suchen"], ["setliste", "Setlisten", "Setliste suchen"],
+// Die Wishlist der Band gibt es nur in Proben (wie in der App).
+const QUELLEN = [["songs", "Songs", "Song suchen"], ["wunsch", "Wishlist", "Song suchen"], ["setliste", "Setlisten", "Setliste suchen"],
                  ["filter", "Filter", "Filter suchen"], ["medley", "Medleys", "Medley suchen"]];
 
 // Passt ein Song zum Smartfilter? Gleiche Regeln wie in der App (Smartfilter.swift).
@@ -1983,6 +1988,11 @@ function auswahlZeigen() {
     } else if (quelle === "filter") {
         inhalt = daten.smartfilter.filter(f => passt(f.name)).map(f => wahl(f.id, "", f.name, Filter.songs(f).length + " Songs")).join("")
             || leer("Noch keine Smartfilter angelegt. Das geht in der App.");
+    } else if (quelle === "wunsch") {
+        const songs = wunschSongs().filter(songPasst), offen = wunschSongs().filter(s => !benutzt.has(s.id)).length;
+        inhalt = `<div class="anzahl allezeile"><span>${html(`${songs.length} Songs auf der Wishlist von ${bandName(sl.bandID)} → ${wohin}`)}</span>`
+            + (offen > 1 && !woerter.length ? `<button type="button" class="knopf klein" data-alle="1">＋ Alle ${offen}</button>` : "") + "</div>"
+            + (songs.map(s => zeile(s)).join("") || leer("Die Wishlist dieser Band ist leer. Songs kommen in der App über die Glühbirne im Kopf eines Songs darauf."));
     } else if (quelle === "medley") {
         const medleys = daten.medleys.filter(m => passt(m.name));
         inhalt = !medleys.length ? leer("Noch keine Medleys gespeichert. Das geht in der App.") : kopf(`→ ${wohin}`) + medleys.map(m => {
@@ -1997,13 +2007,16 @@ function auswahlZeigen() {
         const songs = daten.songs.filter(s => s.bandIDs.includes(sl.bandID) && songPasst(s)).sort(nachTitel);
         inhalt = kopf(`${songs.length} Songs von ${bandName(sl.bandID)} → ${wohin}`) + songs.map(s => zeile(s)).join("");
     }
-    $("auswahlQuellen").innerHTML = QUELLEN.map(([wert, name]) =>
+    $("auswahlQuellen").innerHTML = QUELLEN.filter(q => q[0] !== "wunsch" || sl.probe).map(([wert, name]) =>
         `<button type="button" data-quelle="${wert}"${wert === quelle ? ' class="an"' : ""}>${name}</button>`).join("");
     $("auswahlZurueck").hidden = !(andere || filter);
     $("auswahlZurueck").textContent = andere ? `‹ ${andere.datum || "ohne Datum"}  ${andere.name}` : filter ? "‹ " + filter.name : "";
     $("auswahlSuche").placeholder = andere || filter ? "Song suchen" : QUELLEN.find(q => q[0] === quelle)[2];
     $("auswahlListe").innerHTML = inhalt;
 }
+
+/// Wishlist der Band dieser Setliste, in der Reihenfolge der Wünsche.
+const wunschSongs = () => ((bandVon(sl.bandID) || {}).wishlist || []).map(songVon).filter(Boolean);
 
 /// Setzt Einträge hinter den zuletzt eingefügten oder gewählten Song, sonst ans Ende des Sets.
 function auswahlEinfuegen(neue, alsMedley, kennzeichen) {
@@ -2035,6 +2048,13 @@ $("auswahl").addEventListener("click", e => { if (e.target === $("auswahl")) aus
 $("auswahlQuellen").addEventListener("click", e => { if (e.target.dataset.quelle) quelleWaehlen(e.target.dataset.quelle); });
 $("auswahlZurueck").addEventListener("click", () => quelleWaehlen(quelle));
 $("auswahlListe").addEventListener("click", e => {
+    if (e.target.dataset.alle) {
+        // Die ganze Wishlist auf einmal; was schon in der Setliste steht, kommt nicht doppelt.
+        const schon = new Set(sl.sets.flatMap(x => x.eintraege.map(y => y.songID)));
+        const neue = wunschSongs().filter(s => !schon.has(s.id)).map(s => ({ id: uuid(), songID: s.id }));
+        if (neue.length) auswahlEinfuegen(neue, false, "alle");
+        return;
+    }
     const eintrag = e.target.closest(".eintrag");
     if (!eintrag) return;
     if (eintrag.dataset.wahl) return quelleWaehlen(quelle, eintrag.dataset.wahl);
