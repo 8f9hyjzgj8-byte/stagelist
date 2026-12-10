@@ -325,6 +325,15 @@
     #auswahlListe { overflow-y: auto; flex: 1; padding: 6px 8px; }
     #auswahlListe .eintrag.benutzt { opacity: 0.45; }
     #auswahlListe .eintrag .plus { color: var(--text); font-weight: 700; }
+    #auswahl .quellen { padding: 12px 14px 0; display: flex; flex-direction: column; gap: 10px; }
+    #auswahl .quellen .reiter button { white-space: nowrap; }
+    #auswahlZurueck { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #auswahlZurueck[hidden] { display: none; }
+    #auswahlListe .eintrag.frisch { opacity: 1; } #auswahlListe .eintrag.frisch .plus { color: var(--gruen); }
+    #auswahlListe .eintrag .pfeil { color: var(--gedimmt); font-weight: 700; transition: transform .15s; }
+    #auswahlListe .eintrag.auf .pfeil { transform: rotate(90deg); }
+    #auswahlListe .eintrag.innen { margin-left: 28px; }
+    #auswahlListe .ganz { flex: none; }
 
     /* Admin: Historie und Mitglieder */
     #admin { display: none; position: fixed; inset: 0; background: var(--hg); z-index: 20; flex-direction: column; }
@@ -449,13 +458,17 @@
                 <div id="sets"></div>
                 <button class="knopf" id="setNeu">＋ Set</button>
                 <p class="hilfe">Song antippen: Rechts erscheint er wie auf der Bühne, darunter stellst du Sänger, Tonart und Modus ein.
-                    Am Griff ⠿ ziehen sortiert um, auch in ein anderes Set. „＋ Songs“ fügt hinter dem angetippten Song ein.</p>
+                    Am Griff ⠿ ziehen sortiert um, auch in ein anderes Set. „＋ Songs“ fügt hinter dem angetippten Song ein, auch aus anderen Setlisten, Filtern und Medleys.</p>
             </div>
             <div id="slVorschau"></div>
         </div>
 
         <div id="auswahl">
             <div class="fenster">
+                <div class="quellen">
+                    <div class="reiter" id="auswahlQuellen"></div>
+                    <button type="button" class="knopf klein" id="auswahlZurueck" hidden></button>
+                </div>
                 <div class="fkopf">
                     <input type="search" id="auswahlSuche" placeholder="Song suchen" style="flex: 1;">
                     <button class="knopf" id="auswahlFertig">Fertig</button>
@@ -693,7 +706,8 @@ function datenBauen() {
         setlisten: von("setliste").map(z => setlisteZuWeb(z.inhalt, z.version)),
         standardDauerSekunden: 150,
         bands: nachName("band"), saenger: nachName("saenger"), abschnittArten: inhalte("abschnittArt"),
-        merkmale: nachName("merkmal"), energieNamen: energie || [], tonarten: TONARTEN
+        merkmale: nachName("merkmal"), energieNamen: energie || [], tonarten: TONARTEN,
+        medleys: nachName("medley"), smartfilter: nachName("smartfilter")
     };
 }
 
@@ -1862,52 +1876,187 @@ $("sets").addEventListener("drop", e => {
 });
 $("sets").addEventListener("dragend", () => { gezogen = null; zielMarkenWeg(); });
 
-// Songs hinzufügen
+// Songs hinzufügen: aus allen Songs der Band, einer anderen Setliste, einem Smartfilter oder einem Medley (wie in der App).
 let auswahlSet = 0, auswahlNach = null;
+let quelle = "songs";        // „songs“, „setliste“, „filter“ oder „medley“
+let quelleID = null;         // gewählte Setliste oder gewählter Smartfilter
+let offenesMedley = null;
+let frisch = null;           // eben hinzugefügt: kurze Bestätigung ✓ in der Zeile
+const QUELLEN = [["songs", "Songs", "Song suchen"], ["setliste", "Setlisten", "Setliste suchen"],
+                 ["filter", "Filter", "Filter suchen"], ["medley", "Medleys", "Medley suchen"]];
+
+// Passt ein Song zum Smartfilter? Gleiche Regeln wie in der App (Smartfilter.swift).
+const Filter = (() => {
+    const leer = r => r.art === "tempo" ? false : r.art === "artist" ? !(r.texte || []).length
+        : ["energie", "sterne"].includes(r.art) ? !(r.stufen || []).length : !(r.ids || []).length;
+    function trifft(r, s) {
+        const hat = liste => (r.ids || []).some(id => liste.includes(id));
+        switch (r.art) {
+            case "saenger": return hat(s.saenger.map(t => t.saengerID));
+            case "band": return hat(s.bandIDs);
+            case "genre": case "rhythmus": case "tag": return hat(s.merkmalIDs);
+            case "artist": {
+                const namen = [s.kuenstler, ...kuenstlerNamen(s)].map(n => n.toLowerCase());
+                return r.texte.some(t => namen.includes(t.toLowerCase()));
+            }
+            case "energie": return r.stufen.some(x => s.energiestufen.includes(x));
+            case "sterne": return r.stufen.includes(s.bewertung);
+            case "tempo": return s.bpm > 0 && s.bpm >= Math.min(r.bpmVon, r.bpmBis) && s.bpm <= Math.max(r.bpmVon, r.bpmBis);
+        }
+        return false;
+    }
+    function passt(f, s) {
+        const aktiv = (f.regeln || []).filter(r => !leer(r));
+        const ok = r => trifft(r, s) !== !!r.negativ;
+        return !aktiv.length || (f.verknuepfung === "oder" ? aktiv.some(ok) : aktiv.every(ok));
+    }
+    return { songs: f => daten.songs.filter(s => passt(f, s)) };
+})();
+
 function auswahlOeffnen(k) {
     auswahlSet = k;
     // Wie in der App: Neue Songs kommen hinter den angetippten Song; ohne Auswahl ans Ende dieses Sets.
     auswahlNach = slGewaehlt;
-    $("auswahlSuche").value = "";
     $("auswahl").classList.add("offen");
-    auswahlZeigen();
-    $("auswahlSuche").focus();
+    quelleWaehlen("songs");
 }
 function auswahlSchliessen() {
     $("auswahl").classList.remove("offen");
 }
+function quelleWaehlen(neu, id = null) {
+    quelle = neu;
+    quelleID = id;
+    offenesMedley = null;
+    $("auswahlSuche").value = "";
+    auswahlZeigen();
+    $("auswahlListe").scrollTop = 0;
+    $("auswahlSuche").focus();
+}
 function auswahlZeigen() {
-    const suche = $("auswahlSuche").value.trim().toLowerCase();
+    const glatt = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
+    const woerter = glatt($("auswahlSuche").value).split(/\s+/).filter(Boolean);
+    const passt = (...felder) => { const t = glatt(felder.join(" ")); return woerter.every(w => t.includes(w)); };
+    const songPasst = s => passt(s.titel, s.kuenstler);
+    const nachTitel = (a, b) => a.titel.localeCompare(b.titel, "de");
+    const bandName = id => (bandVon(id) || {}).name || "";
     const benutzt = new Set(sl.sets.flatMap(s => s.eintraege.map(e => e.songID)));
-    const songs = daten.songs
-        .filter(s => s.bandIDs.includes(sl.bandID))
-        .filter(s => !suche || (s.titel + " " + s.kuenstler).toLowerCase().includes(suche))
-        .sort((a, b) => a.titel.localeCompare(b.titel, "de"));
     const hinter = sl.sets.flatMap(x => x.eintraege).find(y => y.id === auswahlNach);
-    const wohin = hinter ? "hinter „" + ((songVon(hinter.songID) || {}).titel || "") + "“" : "ans Ende von " + sl.sets[auswahlSet].name;
-    $("auswahlListe").innerHTML = `<div class="anzahl">${songs.length} Songs von ${html((bandVon(sl.bandID) || {}).name || "")} → ${html(wohin)}</div>` +
-        songs.map(s => songZeile(s, benutzt.has(s.id) ? "benutzt" : "", '<span class="plus">＋</span>')).join("");
+    const wohin = hinter ? "hinter „" + ((songVon(hinter.songID) || {}).titel || "") + "“" + (hinter.medleyID ? " (Medley)" : "") : "ans Ende von " + sl.sets[auswahlSet].name;
+
+    // Ein Song zum Hinzufügen. Mit Vorlage (Eintrag einer Setliste oder eines Medleys) stehen rechts Tonart und Sänger, die mitkommen.
+    const zeile = (s, vorlage, klasse = "") => {
+        const neu = frisch === (vorlage ? vorlage.id : s.id);
+        const singt = vorlage && vorlage.saengerID && daten.saenger.find(x => x.id === vorlage.saengerID);
+        const mit = vorlage ? [Vorschau.tonartText(vorlage.tonart || s.tonart || ""), singt ? singt.name : ""].filter(Boolean).join(" · ") : "";
+        return songZeile(s, klasse + (benutzt.has(s.id) ? " benutzt" : "") + (neu ? " frisch" : ""),
+            (mit ? `<span class="ton">${html(mit)}</span>` : "") + `<span class="plus" data-vorlage="${vorlage ? vorlage.id : ""}">${neu ? "✓" : "＋"}</span>`);
+    };
+    // Eine Setliste oder ein Filter zum Auswählen
+    const wahl = (id, vor, titel, unter) => `<div class="eintrag" data-wahl="${id}"><div class="mitte">
+        <div class="t"><b>${html(vor ? vor + "  " + titel : titel)}</b></div><div class="k">${html(unter)}</div></div><span class="pfeil">›</span></div>`;
+    const kopf = text => `<div class="anzahl">${html(text)}</div>`;
+    const leer = text => `<div class="leerhinweis">${woerter.length ? "Keine Treffer." : text}</div>`;
+
+    const andere = quelle === "setliste" && daten.setlisten.find(s => s.id === quelleID);
+    const filter = quelle === "filter" && daten.smartfilter.find(f => f.id === quelleID);
+    let inhalt = "";
+    if (andere) {
+        let anzahl = 0;
+        inhalt = andere.sets.map(set => {
+            const treffer = set.eintraege.filter(e => songVon(e.songID) && songPasst(songVon(e.songID)));
+            anzahl += treffer.length;
+            return treffer.length ? `<div class="buchstabe">${html(set.name)}</div>` + treffer.map(e => zeile(songVon(e.songID), e)).join("") : "";
+        }).join("");
+        inhalt = kopf(`${anzahl} Songs → ${wohin}`) + (inhalt || leer("In dieser Setliste sind keine Songs."));
+    } else if (quelle === "setliste") {
+        // Wie in der App: erst Proben, dann aktive, dann das Archiv, jeweils die neuesten oben.
+        const liste = daten.setlisten.filter(s => s.id !== sl.id && passt(s.name, s.datum, bandName(s.bandID)))
+            .sort((a, b) => (b.datum || "").localeCompare(a.datum || "") || a.name.localeCompare(b.name, "de"));
+        inhalt = [["Proben", s => s.probe && !s.archiviert], ["Aktiv", s => !s.probe && !s.archiviert], ["Archiv", s => s.archiviert]].map(([titel, ja]) => {
+            const teil = liste.filter(ja);
+            return teil.length ? `<div class="buchstabe">${titel} · ${teil.length}</div>` + teil.map(s => wahl(s.id, s.datum || "ohne Datum", s.name || "Ohne Namen",
+                [bandName(s.bandID), s.sets.reduce((n, x) => n + x.eintraege.length, 0) + " Songs"].filter(Boolean).join(" · "))).join("") : "";
+        }).join("") || leer("Es gibt keine andere Setliste.");
+    } else if (filter) {
+        const songs = Filter.songs(filter).filter(songPasst).sort(nachTitel);
+        inhalt = kopf(`${songs.length} Songs → ${wohin}`) + (songs.map(s => zeile(s)).join("") || leer("Zu diesem Filter passt gerade kein Song."));
+    } else if (quelle === "filter") {
+        inhalt = daten.smartfilter.filter(f => passt(f.name)).map(f => wahl(f.id, "", f.name, Filter.songs(f).length + " Songs")).join("")
+            || leer("Noch keine Smartfilter angelegt. Das geht in der App.");
+    } else if (quelle === "medley") {
+        const medleys = daten.medleys.filter(m => passt(m.name));
+        inhalt = !medleys.length ? leer("Noch keine Medleys gespeichert. Das geht in der App.") : kopf(`→ ${wohin}`) + medleys.map(m => {
+            const eintraege = m.eintraege.filter(e => songVon(e.songID)), auf = offenesMedley === m.id;
+            return `<div class="eintrag${auf ? " auf" : ""}" data-medley="${m.id}"><span class="pfeil">›</span><div class="mitte">
+                <div class="t"><b>${html(m.name)}</b></div>
+                <div class="k">${html([bandName(m.bandID), eintraege.length + " Songs", auf ? "" : eintraege.map(e => songVon(e.songID).titel).join(", ")].filter(Boolean).join(" · "))}</div></div>
+                <button type="button" class="knopf klein ganz"${eintraege.length ? "" : " disabled"}>${frisch === m.id ? "✓ Eingefügt" : "＋ Ganzes Medley"}</button></div>`
+                + (auf ? eintraege.map(e => zeile(songVon(e.songID), e, "innen")).join("") : "");
+        }).join("");
+    } else {
+        const songs = daten.songs.filter(s => s.bandIDs.includes(sl.bandID) && songPasst(s)).sort(nachTitel);
+        inhalt = kopf(`${songs.length} Songs von ${bandName(sl.bandID)} → ${wohin}`) + songs.map(s => zeile(s)).join("");
+    }
+    $("auswahlQuellen").innerHTML = QUELLEN.map(([wert, name]) =>
+        `<button type="button" data-quelle="${wert}"${wert === quelle ? ' class="an"' : ""}>${name}</button>`).join("");
+    $("auswahlZurueck").hidden = !(andere || filter);
+    $("auswahlZurueck").textContent = andere ? `‹ ${andere.datum || "ohne Datum"}  ${andere.name}` : filter ? "‹ " + filter.name : "";
+    $("auswahlSuche").placeholder = andere || filter ? "Song suchen" : QUELLEN.find(q => q[0] === quelle)[2];
+    $("auswahlListe").innerHTML = inhalt;
+}
+
+/// Setzt Einträge hinter den zuletzt eingefügten oder gewählten Song, sonst ans Ende des Sets.
+function auswahlEinfuegen(neue, alsMedley, kennzeichen) {
+    const ziel = sl.sets.find(x => x.eintraege.some(y => y.id === auswahlNach));
+    if (ziel) {
+        let platz = ziel.eintraege.findIndex(y => y.id === auswahlNach);
+        const medley = ziel.eintraege[platz].medleyID;
+        if (medley && alsMedley) {
+            // Ein ganzes Medley kommt hinter das vorhandene, nicht mitten hinein.
+            while (platz + 1 < ziel.eintraege.length && ziel.eintraege[platz + 1].medleyID === medley) platz++;
+        } else if (medley) {
+            // Steht der gewählte Song in einem Medley, gehört der neue dazu.
+            for (const e of neue) e.medleyID = medley;
+        }
+        ziel.eintraege.splice(platz + 1, 0, ...neue);
+    } else sl.sets[auswahlSet].eintraege.push(...neue);
+    // Der nächste kommt hinter diesen: So bleibt die Reihenfolge der Tipps.
+    auswahlNach = neue[neue.length - 1].id;
+    if (!slGewaehlt) slGewaehlt = neue[0].id;
+    frisch = kennzeichen;
+    setTimeout(() => { if (frisch === kennzeichen) { frisch = null; if (sl && $("auswahl").classList.contains("offen")) auswahlZeigen(); } }, 1200);
+    setsZeigen();
+    auswahlZeigen();
+    markieren(true);
 }
 $("auswahlSuche").addEventListener("input", auswahlZeigen);
 $("auswahlFertig").addEventListener("click", auswahlSchliessen);
 $("auswahl").addEventListener("click", e => { if (e.target === $("auswahl")) auswahlSchliessen(); });
+$("auswahlQuellen").addEventListener("click", e => { if (e.target.dataset.quelle) quelleWaehlen(e.target.dataset.quelle); });
+$("auswahlZurueck").addEventListener("click", () => quelleWaehlen(quelle));
 $("auswahlListe").addEventListener("click", e => {
     const eintrag = e.target.closest(".eintrag");
     if (!eintrag) return;
+    if (eintrag.dataset.wahl) return quelleWaehlen(quelle, eintrag.dataset.wahl);
+    if (eintrag.dataset.medley) {
+        const medley = daten.medleys.find(m => m.id === eintrag.dataset.medley);
+        if (!e.target.closest(".ganz")) {
+            offenesMedley = offenesMedley === medley.id ? null : medley.id;
+            return auswahlZeigen();
+        }
+        const block = uuid();
+        const neue = medley.eintraege.filter(x => songVon(x.songID)).map(x => ({ ...x, id: uuid(), medleyID: block }));
+        if (neue.length) auswahlEinfuegen(neue, true, medley.id);
+        return;
+    }
     const neu = { id: uuid(), songID: eintrag.dataset.id };
-    const ziel = sl.sets.find(x => x.eintraege.some(y => y.id === auswahlNach));
-    if (ziel) {
-        const platz = ziel.eintraege.findIndex(y => y.id === auswahlNach);
-        // Steht der gewählte Song in einem Medley, gehört der neue dazu.
-        if (ziel.eintraege[platz].medleyID) neu.medleyID = ziel.eintraege[platz].medleyID;
-        ziel.eintraege.splice(platz + 1, 0, neu);
-    } else sl.sets[auswahlSet].eintraege.push(neu);
-    // Der nächste kommt hinter diesen: So bleibt die Reihenfolge der Tipps.
-    auswahlNach = neu.id;
-    if (!slGewaehlt) slGewaehlt = neu.id;
-    setsZeigen();
-    auswahlZeigen();
-    markieren(true);
+    // Aus einer Setliste oder einem Medley kommen Tonart und Sänger mit.
+    const vorlageID = eintrag.querySelector(".plus").dataset.vorlage;
+    const vorlage = vorlageID && (quelle === "medley" ? daten.medleys.flatMap(m => m.eintraege)
+        : (daten.setlisten.find(s => s.id === quelleID) || { sets: [] }).sets.flatMap(x => x.eintraege)).find(x => x.id === vorlageID);
+    if (vorlage && vorlage.saengerID) neu.saengerID = vorlage.saengerID;
+    if (vorlage && vorlage.tonart) neu.tonart = vorlage.tonart;
+    auswahlEinfuegen([neu], false, vorlageID || neu.songID);
 });
 
 // Speichern und Löschen
