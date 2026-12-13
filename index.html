@@ -353,6 +353,13 @@
     .hzeile .aktion-geloescht, .hzeile .aktion-endgueltig_geloescht { color: var(--rot); }
     .hzeile .aktion-neu, .hzeile .aktion-wiederhergestellt { color: var(--gruen); }
     .hdetail { padding: 0 14px 14px; }
+    .massen { background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+    .massen .kopfzeile { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .massen ul { list-style: none; margin: 10px 0; padding: 0; max-height: 280px; overflow: auto; font-size: 14px; }
+    .massen li { display: grid; grid-template-columns: 170px 90px 1fr; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--rand); }
+    .massen li .was { color: var(--gedimmt); }
+    .massen li.konflikt { color: var(--gelb); }
+    .massen label { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 6px 0; }
     .hdetail table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 10px; }
     .hdetail th { text-align: left; color: var(--gedimmt); font-size: 13px; padding: 4px 8px; }
     .hdetail td { vertical-align: top; padding: 6px 8px; border-top: 1px solid var(--rand); white-space: pre-wrap;
@@ -2723,7 +2730,23 @@ function historieTitel(h) {
 }
 
 function historieZeigen() {
-    $("adminInhalt").innerHTML = historie.map((h, i) => `
+    const person = konten.find(k => k.id === $("hPerson").value);
+    // Mit gewählter Person: alles, was sie in einem Zeitraum geändert hat, auf einmal zurücknehmen.
+    const massen = person ? `
+        <div class="massen">
+            <div class="kopfzeile">
+                <b>Alle Änderungen von ${html(person.name)} zurücknehmen</b>
+                <select id="mZeitraum" style="width: 170px;">
+                    <option value="1">der letzten Stunde</option><option value="24">der letzten 24 Stunden</option>
+                    <option value="168" selected>der letzten 7 Tage</option><option value="720">der letzten 30 Tage</option>
+                    <option value="0">seit Beginn</option>
+                </select>
+                ${$("hArt").value ? `<span class="hilfe" style="margin: 0;">nur ${$("hArt").value === "song" ? "Songs" : "Setlisten"}</span>` : ""}
+                <button class="knopf klein" id="mPruefen">Vorschau</button>
+            </div>
+            <div id="mErgebnis"></div>
+        </div>` : "";
+    $("adminInhalt").innerHTML = massen + historie.map((h, i) => `
         <div class="hzeile" data-i="${i}">
             <button type="button">
                 <span class="zeit">${html(new Date(h.am).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "medium" }))}</span>
@@ -2769,6 +2792,99 @@ function historieDetail(zeile, h) {
     zeile.appendChild(div);
 }
 
+/// Zu welchen Bands ein Eintrag gehört: daraus entscheidet die Datenbank, wer ihn sieht.
+function bandsVon(art, inhalt) {
+    return inhalt.bandIDs || (inhalt.bandID ? [inhalt.bandID] : (art === "band" ? [inhalt.id] : []));
+}
+
+/// Plan für „alles zurücknehmen“: pro Eintrag der Stand, bevor die Person ihn im Zeitraum zum ersten Mal geändert hat.
+let massenPlan = null;
+
+async function massenPlanen() {
+    const person = $("hPerson").value;
+    const stunden = Number($("mZeitraum").value);
+    const ziel = $("mErgebnis");
+    ziel.innerHTML = '<p class="hilfe">Lade Änderungen …</p>';
+    const filter = ["von=eq." + person];
+    if ($("hArt").value) filter.push("art=eq." + $("hArt").value);
+    if (stunden) filter.push("am=gte." + encodeURIComponent(new Date(Date.now() - stunden * 3600e3).toISOString()));
+    const eintraege = [];
+    for (let ab = 0; ; ab += 1000) {
+        const seite = await server("GET", `/rest/v1/historie?select=nr,datensatz_id,art,aktion,am,vorher,nachher&${filter.join("&")}&order=nr.asc&limit=1000&offset=${ab}`);
+        eintraege.push(...seite);
+        if (seite.length < 1000) break;
+    }
+    // Pro Eintrag die erste und die letzte Änderung der Person im Zeitraum.
+    const proSatz = new Map();
+    for (const h of eintraege) {
+        const da = proSatz.get(h.datensatz_id);
+        if (da) da.letzter = h; else proSatz.set(h.datensatz_id, { erster: h, letzter: h });
+    }
+    // Der Stand jetzt: Weicht er von der letzten Änderung der Person ab, hat danach noch jemand anderes etwas geändert.
+    const ids = [...proSatz.keys()];
+    const jetzt = new Map();
+    for (let i = 0; i < ids.length; i += 100) {
+        const seite = await server("GET", `/rest/v1/datensatz?select=id,inhalt,geloescht&id=in.(${ids.slice(i, i + 100).join(",")})`);
+        for (const z of seite) jetzt.set(z.id, z);
+    }
+    const schritte = [];
+    for (const [id, { erster, letzter }] of proSatz) {
+        const z = jetzt.get(id);
+        if (!z) continue;   // endgültig gelöscht: nichts mehr zurückzunehmen
+        const spaeter = JSON.stringify(z.inhalt) !== JSON.stringify(letzter.nachher) || z.geloescht !== (letzter.aktion === "geloescht");
+        let neu;
+        if (erster.aktion === "neu") neu = { geloescht: true };
+        else neu = { inhalt: erster.vorher, band_ids: bandsVon(erster.art, erster.vorher), geloescht: erster.aktion === "wiederhergestellt" };
+        // Schon so wie vorher (z. B. geändert und selbst wieder zurückgeändert): nichts zu tun.
+        const gleich = neu.inhalt
+            ? JSON.stringify(z.inhalt) === JSON.stringify(neu.inhalt) && z.geloescht === neu.geloescht
+            : z.geloescht;
+        if (gleich) continue;
+        const was = erster.aktion === "neu" ? "wieder löschen" : erster.aktion === "geloescht" ? "wiederherstellen"
+                  : erster.aktion === "wiederhergestellt" ? "wieder löschen" : "alter Stand";
+        schritte.push({ id, art: erster.art, titel: historieTitel(letzter) || historieTitel(erster), was, spaeter, neu,
+                        anzahl: eintraege.filter(h => h.datensatz_id === id).length });
+    }
+    massenPlan = schritte;
+    massenZeigen();
+}
+
+function massenZeigen() {
+    const ziel = $("mErgebnis");
+    if (!massenPlan.length) { ziel.innerHTML = '<p class="hilfe">In diesem Zeitraum gibt es nichts zurückzunehmen.</p>'; return; }
+    const konflikte = massenPlan.filter(s => s.spaeter).length;
+    const mitKonflikten = $("mKonflikt") && $("mKonflikt").checked;
+    const anzahl = massenPlan.length - (mitKonflikten ? 0 : konflikte);
+    const sortiert = [...massenPlan].sort((a, b) => (b.spaeter - a.spaeter) || a.titel.localeCompare(b.titel));
+    ziel.innerHTML = `
+        <ul>${sortiert.map(s => `<li class="${s.spaeter ? "konflikt" : ""}">
+            <span class="was">${html(s.was)}${s.anzahl > 1 ? ` · ${s.anzahl}×` : ""}</span>
+            <span class="was">${ARTEN[s.art] || html(s.art)}</span>
+            <span>${html(s.titel || "ohne Namen")}${s.spaeter ? " – danach von jemand anderem geändert" : ""}</span></li>`).join("")}</ul>
+        ${konflikte ? `<label><input type="checkbox" id="mKonflikt" ${mitKonflikten ? "checked" : ""}>
+            Auch die ${konflikte} gelb markierten zurücksetzen (die späteren Änderungen daran gehen dann verloren)</label>` : ""}
+        <button class="knopf" id="mAusfuehren" ${anzahl ? "" : "disabled"}>${anzahl} ${anzahl === 1 ? "Eintrag" : "Einträge"} zurücksetzen</button>
+        <span class="hilfe" id="mMeldung" style="margin-left: 10px;"></span>`;
+}
+
+async function massenAusfuehren() {
+    const mitKonflikten = $("mKonflikt") && $("mKonflikt").checked;
+    const schritte = massenPlan.filter(s => mitKonflikten || !s.spaeter);
+    if (!confirm(`${schritte.length} Einträge auf den Stand vor diesen Änderungen setzen?\n\nDas steht danach selbst in der Historie und lässt sich dort wieder einzeln zurücknehmen.`)) return;
+    $("mAusfuehren").disabled = true;
+    let fertig = 0, fehler = 0;
+    for (const s of schritte) {
+        try { await server("PATCH", `/rest/v1/datensatz?id=eq.${s.id}`, s.neu); fertig++; }
+        catch { fehler++; }
+        $("mMeldung").textContent = `${fertig} von ${schritte.length} zurückgesetzt …`;
+    }
+    daten = await api("GET", "daten");
+    aufbauen();
+    await historieLaden();
+    historieZeigen();
+    $("mErgebnis").innerHTML = `<p class="hilfe" style="color: ${fehler ? "var(--rot)" : "var(--gruen)"};">${fertig} zurückgesetzt ✓${fehler ? ` · ${fehler} fehlgeschlagen` : ""}</p>`;
+}
+
 /// Spielt eine alte Fassung zurück. Das ist selbst wieder eine Änderung und steht danach in der Historie.
 async function wiederherstellen(h, fassung, meldungFeld) {
     if (fassung === "weg") {
@@ -2782,7 +2898,7 @@ async function wiederherstellen(h, fassung, meldungFeld) {
         return;
     }
     const inhalt = h[fassung];
-    const bands = inhalt.bandIDs || (inhalt.bandID ? [inhalt.bandID] : (h.art === "band" ? [inhalt.id] : []));
+    const bands = bandsVon(h.art, inhalt);
     if (!confirm(fassung === "vorher"
         ? `Änderung an „${historieTitel(h)}“ zurücknehmen? Es gilt dann wieder die Fassung von vorher.`
         : `„${historieTitel(h)}“ auf diesen Stand setzen?`)) return;
@@ -2892,6 +3008,11 @@ $("hPerson").addEventListener("change", adminZeigen);
 $("hArt").addEventListener("change", adminZeigen);
 $("adminInhalt").addEventListener("click", async e => {
     if (e.target.id === "hMehr") { await historieLaden(true); return historieZeigen(); }
+    if (e.target.id === "mPruefen") {
+        try { await massenPlanen(); } catch (f) { $("mErgebnis").innerHTML = `<p class="hilfe">${html(f.message)}</p>`; }
+        return;
+    }
+    if (e.target.id === "mAusfuehren") return massenAusfuehren();
     // Mitglieder: „Änderungen zeigen“ öffnet die Historie dieser Person.
     if (e.target.dataset.verlauf) {
         $("hPerson").value = e.target.dataset.verlauf;
@@ -2909,6 +3030,8 @@ $("adminInhalt").addEventListener("click", async e => {
     }
 });
 $("adminInhalt").addEventListener("change", async e => {
+    if (e.target.id === "mKonflikt") return massenZeigen();
+    if (e.target.id === "mZeitraum") { massenPlan = null; $("mErgebnis").innerHTML = ""; return; }
     const id = e.target.dataset.konto;
     if (!id) return;
     try {
