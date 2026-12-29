@@ -1631,17 +1631,26 @@ const Notensatz = (() => {
         return `<text x="${h * 0.6 + m.links * groesse}" y="${oben - 1.5 * h + m.hoch * groesse}" font-size="${groesse}" font-family="${SCHLUESSEL_SCHRIFT}" fill="currentColor">𝄞</text>`;
     }
 
-    /// Fürs Notenbild, damit es sauber aussieht: Frei gespielte Anfänge rücken nur in der Anzeige auf das Raster (was auf
-    /// Sechzehnteln oder Triolen liegt, bleibt). Enden rücken auf das Raster, höchstens Achtel, und kleine Lücken bis zur
-    /// nächsten Note schließen sich; sonst stünden überall winzige Pausen.
+    /// Fürs Notenbild, damit es sauber aussieht. Hängt nur von den Noten ab, nie vom eingestellten Raster: Das ist allein
+    /// zum Quantisieren da. Anfänge auf Sechzehnteln oder Triolen bleiben, frei gespielte rücken in der Anzeige auf das
+    /// nächste Sechzehntel. Enden rücken auf Achtel; auf Sechzehntel oder Triolen nur in Zählzeiten, in denen auch Noten so
+    /// anfangen. Kleine Lücken bis zur nächsten Note schließen sich; sonst stünden überall winzige Pausen.
     function lesbar(s) {
         const auf = (x, d) => Math.round(x / d) * d, liegt = (x, d) => Math.abs(auf(x, d) - x) < 0.002;
-        const triolisch = x => liegt(x, 1 / 6) && !liegt(x, 0.25), triole = istTriolenRaster(s), d = triole ? s.raster : Math.min(s.raster, s.nenner / 8);
-        const anfaenge = s.noten.map(n => Math.min(liegt(n.start, 0.25) || triolisch(n.start) ? n.start : auf(n.start, s.raster), laenge(s) - s.raster));
+        const triolisch = x => liegt(x, 1 / 6) && !liegt(x, 0.25), achtel = s.nenner / 8, sechzehntel = achtel / 2, gesamt = laenge(s);
+        const anfaenge = s.noten.map(n => liegt(n.start, sechzehntel) || triolisch(n.start) || n.start >= gesamt ? n.start
+            : Math.min(auf(n.start, sechzehntel), gesamt - sechzehntel));
+        // Feinste Teilung je Zählzeit, abgelesen an den Anfängen.
+        const teilung = {};
+        for (const a of anfaenge) {
+            const fein = triolisch(a) ? (liegt(a, 1 / 3) ? 1 / 3 : 1 / 6) : liegt(a, achtel) ? achtel : sechzehntel, z = Math.floor(a + 0.002);
+            teilung[z] = Math.min(teilung[z] ?? achtel, fein);
+        }
         const sortiert = [...anfaenge].sort((a, b) => a - b);
         return { ...s, noten: s.noten.map((n, i) => {
             const start = anfaenge[i], roh = n.start + n.dauer, naechster = sortiert.find(x => x > start + 0.01);
-            let ende = !triole && triolisch(roh) ? roh : auf(roh, d);
+            const d = teilung[Math.floor(roh - 0.01)] ?? achtel;
+            let ende = triolisch(roh) ? roh : auf(roh, d);
             if (naechster !== undefined && naechster > roh && naechster - roh < d / 2 - 0.001) ende = naechster;
             return { ...n, start, dauer: ende > start + 0.01 ? ende - start : d };
         }) };
