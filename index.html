@@ -388,14 +388,15 @@
     .vab .vnoten { margin: 4px 0 12px; } .vab .vnoten[hidden] { display: none; }
     #notenEditor { display: none; position: fixed; inset: 0; z-index: 14; flex-direction: column; background: var(--hg); }
     #notenEditor.offen { display: flex; }
-    #notenEditor .nzeile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 0 16px 10px; }
+    #notenEditor .nzeile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 10px; }
+    #notenEditor .nzeile .knopf:not(.klein) { padding-left: 11px; padding-right: 11px; }
     #notenEditor .nzeile:first-child { padding-top: 10px; }
     #notenEditor h2 { margin: 0; flex: 1; min-width: 120px; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #notenEditor button:disabled { opacity: .4; cursor: default; }
-    #notenEditor .nfeld { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--gedimmt); }
+    #notenEditor .nfeld { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--gedimmt); }
     #notenEditor .nfeld select { width: auto; } #notenEditor .nfeld b { color: var(--text); font-size: 16px; min-width: 22px; text-align: center; }
-    #notenEditor .nfeld input[type=number] { width: 70px; }
-    #notenEditor .reiter { flex: none; } #notenEditor .reiter button { padding: 5px 12px; }
+    #notenEditor .nfeld input[type=number] { width: 58px; }
+    #notenEditor .reiter { flex: none; } #notenEditor .reiter button { padding: 5px 9px; }
     #nAufnahme { background: #B93A3A; border-color: transparent; color: #fff; } #nAufnahme.an { background: var(--rot); color: #000; }
     #nMeldung { padding: 0 16px 10px; color: var(--gelb); font-size: 14px; } #nMeldung:empty { display: none; }
     #nRolle { flex: 1; min-height: 120px; overflow: auto; background: #08090C; border-top: 1px solid var(--rand); }
@@ -617,6 +618,7 @@
     <div class="nzeile">
         <button type="button" class="knopf" id="nAbbrechen">Abbrechen</button>
         <h2 id="nTitel"></h2>
+        <div class="nfeld">Zoom <button type="button" class="knopf klein" data-zoom="-1" aria-label="Kleiner">−</button><button type="button" class="knopf klein" data-zoom="1" aria-label="Größer">＋</button></div>
         <div class="nfeld"><span class="punkt weg" id="nMidiPunkt"></span><span id="nMidiText"></span>
             <button type="button" class="knopf klein" id="nMidi">Keyboard verbinden</button>
             <select id="nKanal" aria-label="MIDI-Kanal"></select>
@@ -629,13 +631,13 @@
         <div class="nfeld">Takte <button type="button" class="knopf klein" data-takte="-1" aria-label="Ein Takt weniger">−</button><b id="nTakte"></b><button type="button" class="knopf klein" data-takte="1" aria-label="Ein Takt mehr">＋</button></div>
         <div class="nfeld">Taktart <b id="nTaktart"></b></div>
         <div class="nfeld">Raster <div class="reiter" id="nRaster"></div><button type="button" class="knopf klein" id="nTriole" title="Triolen-Raster">Triolen</button><button type="button" class="knopf klein" id="nFrei" title="Aufnehmen, Setzen und Ziehen ohne Einrasten. Das gewählte Raster gilt dann nur noch für „Quantisieren“">Raster aus</button></div>
+        <label class="nfeld" title="So fein rasten die Notenlängen ein, unabhängig vom Raster der Anfänge">Länge <select id="nLaenge"><option value="32">1/32</option><option value="16">1/16</option></select></label>
         <label class="nfeld">Tempo <input type="number" id="nTempo" min="30" max="260" step="1"></label>
-        <span style="flex: 1;"></span>
-        <div class="nfeld">Zoom <button type="button" class="knopf klein" data-zoom="-1" aria-label="Kleiner">−</button><button type="button" class="knopf klein" data-zoom="1" aria-label="Größer">＋</button></div>
     </div>
     <div class="nzeile">
         <button type="button" class="knopf" id="nAufnahme" title="Ein Takt Vorzähler, dann ab der grünen Linie (Taste R)">Aufnehmen</button>
         <button type="button" class="knopf" id="nAbspielen" title="Ab der grünen Linie (Leertaste)">Abspielen</button>
+        <label class="haken" title="Klick beim Abspielen, auch mittendrin"><input type="checkbox" id="nKlick"> Klick</label>
         <button type="button" class="knopf" id="nSchritt" title="Ohne Zeitdruck: Jede Taste setzt eine Note und rückt ein Raster weiter">Schritt für Schritt</button>
         <button type="button" class="knopf" id="nPause">Pause</button>
         <button type="button" class="knopf" id="nZurueck" title="Letzten Schritt löschen">⌫ Schritt</button>
@@ -1482,10 +1484,15 @@ const Notensatz = (() => {
         return BUCHSTABEN[n.stamm] + (n.alteration > 0 ? "#" : n.alteration < 0 ? "b" : "") + n.oktave;
     }
 
-    /// Rückt Anfang und Länge aller Noten auf das Raster.
-    function quantisiert(spur) {
-        const r = spur.raster;
-        const noten = spur.noten.map(n => ({ ...n, start: Math.max(0, Math.round(n.start / r) * r), dauer: Math.max(r, Math.round(n.dauer / r) * r) }))
+    /// Triolen-Raster: keine glatte Teilung der Zählzeit.
+    const istTriolenRaster = spur => Math.abs(Math.round(spur.raster * 8) - spur.raster * 8) > 0.01;
+    /// Raster der Notenlängen in Zählzeiten: feiner als das der Anfänge, `teil` = 32 oder 16 (tel-Note). Im Triolen-Raster
+    /// entsprechend Triolen, sonst träfe die Länge nie das Ende der Note.
+    const laengenRaster = (spur, teil) => spur.nenner / teil * (istTriolenRaster(spur) ? 2 / 3 : 1);
+    /// Rückt den Anfang aller Noten auf das Raster und die Länge auf 1/`teil`.
+    function quantisiert(spur, teil) {
+        const r = spur.raster, l = laengenRaster(spur, teil);
+        const noten = spur.noten.map(n => ({ ...n, start: Math.max(0, Math.round(n.start / r) * r), dauer: Math.max(l, Math.round(n.dauer / l) * l) }))
             .filter(n => n.start < laenge(spur)).sort((a, b) => a.start - b.start || a.ton - b.ton);
         return { ...spur, noten };
     }
@@ -1624,13 +1631,19 @@ const Notensatz = (() => {
         return `<text x="${h * 0.6 + m.links * groesse}" y="${oben - 1.5 * h + m.hoch * groesse}" font-size="${groesse}" font-family="${SCHLUESSEL_SCHRIFT}" fill="currentColor">𝄞</text>`;
     }
 
-    /// Fürs Notenbild: Frei gespielte Noten rücken nur in der Anzeige auf das Raster, sonst wäre es nicht lesbar.
+    /// Fürs Notenbild, damit es sauber aussieht: Frei gespielte Anfänge rücken nur in der Anzeige auf das Raster (was auf
+    /// Sechzehnteln oder Triolen liegt, bleibt). Enden rücken auf das Raster, höchstens Achtel, und kleine Lücken bis zur
+    /// nächsten Note schließen sich; sonst stünden überall winzige Pausen.
     function lesbar(s) {
-        const passt = x => [0.25, 1 / 3, 1 / 6].some(d => Math.abs(Math.round(x / d) * d - x) < 0.002);
-        const auf = x => passt(x) ? x : Math.round(x / s.raster) * s.raster;
-        return { ...s, noten: s.noten.map(n => {
-            const start = Math.min(auf(n.start), laenge(s) - s.raster), ende = auf(n.start + n.dauer);
-            return { ...n, start, dauer: ende > start + 0.01 ? ende - start : s.raster };
+        const auf = (x, d) => Math.round(x / d) * d, liegt = (x, d) => Math.abs(auf(x, d) - x) < 0.002;
+        const triolisch = x => liegt(x, 1 / 6) && !liegt(x, 0.25), triole = istTriolenRaster(s), d = triole ? s.raster : Math.min(s.raster, s.nenner / 8);
+        const anfaenge = s.noten.map(n => Math.min(liegt(n.start, 0.25) || triolisch(n.start) ? n.start : auf(n.start, s.raster), laenge(s) - s.raster));
+        const sortiert = [...anfaenge].sort((a, b) => a - b);
+        return { ...s, noten: s.noten.map((n, i) => {
+            const start = anfaenge[i], roh = n.start + n.dauer, naechster = sortiert.find(x => x > start + 0.01);
+            let ende = !triole && triolisch(roh) ? roh : auf(roh, d);
+            if (naechster !== undefined && naechster > roh && naechster - roh < d / 2 - 0.001) ende = naechster;
+            return { ...n, start, dauer: ende > start + 0.01 ? ende - start : d };
         }) };
     }
     /// Das Notenbild als SVG, umgebrochen auf `breite`; `h` ist der Abstand der Notenlinien.
@@ -1801,7 +1814,7 @@ const Notensatz = (() => {
         }
         return `<svg class="notenbild" viewBox="0 0 ${f(breite)} ${f(zeilen * zeilenHoehe)}" style="max-width: ${f(breite)}px" role="img" aria-label="Noten in ${html(spur.tonart)}, ${spur.takte} Takte">${aus.join("")}</svg>`;
     }
-    return { DUR_TONARTEN, MOLL_TONARTEN, laenge, vorzeichen, tonText, quantisiert, ohneLeereTakte, transponiert, zeichen, svg };
+    return { DUR_TONARTEN, MOLL_TONARTEN, laenge, laengenRaster, vorzeichen, tonText, quantisiert, ohneLeereTakte, transponiert, zeichen, svg };
 })();
 
 // MARK: Noten einspielen
@@ -1819,10 +1832,13 @@ const Noteneditor = (() => {
     let schrittModus = false, schrittBeginn = null;
     let gedrueckt = new Set(), tastaturStart = 60;
     let zoomBreite = 60, zoomHoehe = 16, mitklingen = false;
+    let laengenTeil = 32, klickAn = false, klickWeg = null;   // Längen rasten auf 1/32 oder 1/16 ein; Klick beim Abspielen
     try {
         zoomBreite = Number(localStorage.getItem("notenZoomBreite")) || 60;
         zoomHoehe = Number(localStorage.getItem("notenZoomHoehe")) || 16;
         mitklingen = localStorage.getItem("notenMitklingen") === "1";
+        laengenTeil = localStorage.getItem("notenLaenge") === "16" ? 16 : 32;
+        klickAn = localStorage.getItem("notenKlick") === "1";
     } catch (e) {}
     const istOffen = () => spur !== null;
     const istSchwarz = ton => [1, 3, 6, 8, 10].includes(((ton % 12) + 12) % 12);
@@ -1861,12 +1877,12 @@ const Noteneditor = (() => {
         if (dauer !== null) ende(wann + dauer);
         return ende;
     }
-    function klick(wann, betont) {
+    function klick(wann, betont, ziel = ausgang) {
         const o = ton.createOscillator(), g = ton.createGain();
         o.frequency.value = betont ? 1600 : 1050;
         g.gain.setValueAtTime(betont ? 0.5 : 0.3, wann);
         g.gain.exponentialRampToValueAtTime(0.001, wann + 0.05);
-        o.connect(g).connect(ausgang);
+        o.connect(g).connect(ziel);
         o.start(wann);
         o.stop(wann + 0.06);
     }
@@ -1904,6 +1920,11 @@ const Noteneditor = (() => {
                 const von = Math.max(n.start, cursor), bis = n.start + n.dauer * 0.95;
                 if (bis > von) spiele(n.ton, nullZeit + (von - cursor) * sek, (bis - von) * sek);
             }
+            // Der Klick läuft immer mit, nur stumm; so lässt er sich mittendrin zuschalten.
+            klickWeg = ton.createGain();
+            klickWeg.gain.value = klickAn ? 1 : 0;
+            klickWeg.connect(ausgang);
+            for (let s = Math.ceil(cursor - 0.001); s < laenge(); s++) klick(nullZeit + (s - cursor) * sek, s % spur.schlaege === 0, klickWeg);
         } else {
             // Einen Takt vor dem Takt mit der grünen Linie beginnen, damit die Eins des Klicks auf der Eins liegt.
             schrittModus = false;
@@ -1952,7 +1973,7 @@ const Noteneditor = (() => {
         // Overdub: Es wird nie etwas gelöscht, nur das Neue kommt dazu, auf das Raster gerückt oder so, wie es gespielt war.
         if (neu.length) aendere(s => {
             const stelle = n => n.ton + "-" + Math.round(n.start * 48), da = new Set(s.noten.map(stelle));
-            for (const n of frei ? neu.map(genau) : Notensatz.quantisiert({ ...s, noten: neu }).noten)
+            for (const n of frei ? neu.map(genau) : Notensatz.quantisiert({ ...s, noten: neu }, laengenTeil).noten)
                 if (!da.has(stelle(n))) { da.add(stelle(n)); s.noten.push({ ...n, id: uuid() }); }
             s.noten.sort((a, b) => a.start - b.start || a.ton - b.ton);
         });
@@ -2094,12 +2115,13 @@ const Noteneditor = (() => {
         zeigen();
     }
     const genau = n => ({ ...n, start: Math.round(n.start * 1000) / 1000, dauer: Math.max(Math.round(n.dauer * 1000) / 1000, 0.05) });
-    /// Rückt nur die markierten Noten auf das gewählte Raster, ohne Markierung alle. Dabei fällt keine Note weg.
+    /// Rückt die Anfänge der markierten Noten auf das gewählte Raster und ihre Längen auf 1/32 oder 1/16, ohne Markierung alle.
+    /// Dabei fällt keine Note weg.
     function quantisieren() {
         aendere(s => {
-            const r = s.raster;
+            const r = s.raster, l = Notensatz.laengenRaster(s, laengenTeil), letzter = Math.floor((laenge() - 0.001) / r) * r;
             s.noten = s.noten.map(n => markiert.size && !markiert.has(n.id) ? n
-                : { ...n, start: klemme(Math.round(n.start / r) * r, 0, laenge() - r), dauer: Math.max(r, Math.round(n.dauer / r) * r) });
+                : { ...n, start: klemme(Math.round(n.start / r) * r, 0, letzter), dauer: Math.max(l, Math.round(n.dauer / l) * l) });
         });
     }
     function schrittZurueck() {
@@ -2133,7 +2155,7 @@ const Noteneditor = (() => {
             + liste.map(([n, l]) => `<optgroup label="${n}">${l.map(option).join("")}</optgroup>`).join("");
         $("nTakte").textContent = spur.takte;
         $("nTaktart").textContent = spur.schlaege + "/" + spur.nenner;
-        const wahl = spur.nenner === 8 ? [["Achtel", 1], ["Sechzehntel", 0.5]] : [["Viertel", 1], ["Achtel", 0.5], ["Sechzehntel", 0.25]];
+        const wahl = spur.nenner === 8 ? [["1/8", 1], ["1/16", 0.5]] : [["1/4", 1], ["1/8", 0.5], ["1/16", 0.25]];
         const triole = !wahl.some(w => Math.abs(w[1] - spur.raster) < 0.001), basis = triole ? spur.raster * 1.5 : spur.raster;
         $("nRaster").innerHTML = wahl.map(([n, w]) => `<button type="button" data-raster="${w}"${Math.abs(w - basis) < 0.001 ? ' class="an"' : ""}>${n}</button>`).join("");
         $("nTriole").classList.toggle("an", triole);
@@ -2158,7 +2180,7 @@ const Noteneditor = (() => {
         $("nWeg").disabled = an || !anzahl;
         $("nWeg").textContent = "Löschen" + (anzahl ? ` (${anzahl})` : "");
         $("nQuantisieren").textContent = "Quantisieren" + (anzahl ? ` (${anzahl})` : "");
-        $("nAlle").textContent = alle ? "Markierung aufheben" : "Alle markieren";
+        $("nAlle").textContent = alle ? "Aufheben" : "Alle markieren";
         $("nMarkieren").classList.toggle("an", rahmenModus);
         $("nMarkieren").setAttribute("aria-pressed", rahmenModus);
         gitter.classList.toggle("rahmen", rahmenModus);
@@ -2205,7 +2227,7 @@ const Noteneditor = (() => {
             const an = !frisch && markiert.has(n.id), w0 = Math.max(n.dauer * zoomBreite, 6);
             let x = n.start * zoomBreite, y = yTon(n.ton), w = w0;
             if (zug && zug.id && an) {
-                if (zug.lang) w = Math.max(w + zug.dx, (frei ? 0.05 : spur.raster) * zoomBreite); else { x += zug.dx; y += zug.dy; }
+                if (zug.lang) w = Math.max(w + zug.dx, (frei ? 0.05 : Notensatz.laengenRaster(spur, laengenTeil)) * zoomBreite); else { x += zug.dx; y += zug.dy; }
             }
             const griff = !laeuft && (an || w0 >= 34);
             return `<rect class="note" data-id="${html(n.id)}" x="${x}" y="${y + 1}" width="${w}" height="${zoomHoehe - 2}" rx="4" fill="${frisch ? "#F87171" : an ? "#fff" : "#A9B2C8"}"><title>${Notensatz.tonText(n.ton, Notensatz.vorzeichen(spur.tonart))}</title></rect>`
@@ -2301,8 +2323,9 @@ const Noteneditor = (() => {
         aendere(s => {
             const ziele = s.noten.filter(n => markiert.has(n.id));
             if (z.lang) {
-                const um = auf(note.dauer + z.dx / zoomBreite) - note.dauer;
-                for (const n of ziele) n.dauer = Math.max(frei ? 0.05 : r, n.dauer + um);
+                const l = Notensatz.laengenRaster(s, laengenTeil), ziel = note.dauer + z.dx / zoomBreite;
+                const um = (frei ? auf(ziel) : Math.round(ziel / l) * l) - note.dauer;
+                for (const n of ziele) n.dauer = Math.max(frei ? 0.05 : l, n.dauer + um);
                 return;
             }
             const starts = dabei.map(n => n.start), toene = dabei.map(n => n.ton), letzter = laenge() - (frei ? 0.05 : r);
@@ -2373,6 +2396,17 @@ const Noteneditor = (() => {
         e.target.blur();
         try { localStorage.setItem("notenMitklingen", mitklingen ? "1" : "0"); } catch (_) {}
     });
+    $("nLaenge").addEventListener("change", e => {
+        laengenTeil = Number(e.target.value);
+        e.target.blur();
+        try { localStorage.setItem("notenLaenge", laengenTeil); } catch (_) {}
+    });
+    $("nKlick").addEventListener("change", e => {
+        klickAn = e.target.checked;
+        e.target.blur();
+        if (klickWeg) klickWeg.gain.value = klickAn ? 1 : 0;
+        try { localStorage.setItem("notenKlick", klickAn ? "1" : "0"); } catch (_) {}
+    });
     window.addEventListener("resize", () => { if (istOffen()) vorschauNoten(); });
 
     function oeffnenNoten(titel, vorhanden, bpm, dann) {
@@ -2391,6 +2425,8 @@ const Noteneditor = (() => {
         $("nTitel").textContent = "Noten: " + titel;
         $("nTempo").value = klemme(Math.round(bpm) || 90, 30, 260);
         $("nMitklingen").checked = mitklingen;
+        $("nLaenge").value = laengenTeil;
+        $("nKlick").checked = klickAn;
         meldung("");
         $("notenEditor").classList.add("offen");
         document.activeElement && document.activeElement.blur();
