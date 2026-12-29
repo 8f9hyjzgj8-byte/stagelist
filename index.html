@@ -382,7 +382,9 @@
     }
 
     /* Noten eines Abschnitts: Notenbild und Editor zum Einspielen */
-    .notenbild { display: block; width: 100%; height: auto; }
+    .notenbild, .kastenbild { display: block; width: 100%; height: auto; }
+    .vnoten .reiter { width: 200px; margin-bottom: 10px; } .vnoten .reiter button { padding: 4px 12px; font-size: 13px; }
+    .vnoten .kastenbild, .vnoten.kaesten .notenbild { display: none; } .vnoten.kaesten .kastenbild { display: block; }
     .abschnitt .notenbild { margin: 4px 0 10px; cursor: pointer; }
     .knopf.klein.an, #notenEditor .knopf.an { background: var(--text); border-color: var(--text); color: #000; }
     .vab .vnoten { margin: 4px 0 12px; } .vab .vnoten[hidden] { display: none; }
@@ -1827,7 +1829,41 @@ const Notensatz = (() => {
         }
         return `<svg class="notenbild" viewBox="0 0 ${f(breite)} ${f(zeilen * zeilenHoehe)}" style="max-width: ${f(breite)}px" role="img" aria-label="Noten in ${html(spur.tonart)}, ${spur.takte} Takte">${aus.join("")}</svg>`;
     }
-    return { DUR_TONARTEN, MOLL_TONARTEN, laenge, laengenRaster, vorzeichen, tonText, quantisiert, ohneLeereTakte, transponiert, zeichen, svg };
+    /// Dieselben Noten als Kästchen wie im Editor, mit nummerierten Takten und Tonnamen, wie gespielt und ohne Runden fürs
+    /// Notenbild. (Genauso `KaestchenAnzeige` in der App.)
+    function kaestchen(spur, breite) {
+        const links = 30, kopf = 20, abstand = 12, schlaege = Math.max(spur.schlaege, 1), takte = Math.max(spur.takte, 1), hoehen = spur.noten.map(n => n.ton);
+        const proZeile = Math.max(1, Math.min(takte, Math.floor((breite - links) / (schlaege * (spur.nenner === 8 ? 20 : 30)))));
+        const b = Math.min((breite - links - 1) / (proZeile * schlaege), 70);   // wenige Takte nicht über die ganze Breite ziehen
+        const hoechster = (hoehen.length ? Math.max(...hoehen) : 72) + 1, tiefster = Math.min((hoehen.length ? Math.min(...hoehen) : 66) - 1, hoechster - 6);
+        const h = hoechster - tiefster > 26 ? 13 : 16, rolle = (hoechster - tiefster + 1) * h, zeilenHoehe = kopf + rolle + abstand, zeilen = Math.ceil(takte / proZeile);
+        const vz = vorzeichen(spur.tonart), name = ton => html(Vorschau.tonartText(tonText(ton, vz).replace(/-?\d+$/, "")));
+        const flaeche = (x, y, w, hh, farbe, deck) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${farbe}" fill-opacity="${deck}"/>`;
+        let aus = "";
+        for (let z = 0; z < zeilen; z++) {
+            const oben = z * zeilenHoehe + kopf, anzahl = Math.min(proZeile, takte - z * proZeile), w = anzahl * schlaege * b, y = ton => oben + (hoechster - ton) * h;
+            aus += flaeche(links, oben, w, rolle, "#fff", 0.06);
+            for (let t = tiefster; t <= hoechster; t++) {
+                if ([1, 3, 6, 8, 10].includes(((t % 12) + 12) % 12)) aus += flaeche(links, y(t), w, h, "#000", 0.35);
+                if (hoehen.includes(t)) aus += `<text x="${links - 6}" y="${y(t) + h / 2}" text-anchor="end" dominant-baseline="central" font-size="${h - 4}" font-weight="700" fill="#8E93A3">${name(t)}</text>`;
+            }
+            for (let s = 0; s <= anzahl * schlaege; s++) {
+                const takt = s % schlaege === 0, x = links + s * b;
+                aus += `<path d="M${x} ${takt ? oben - kopf + 4 : oben}V${oben + rolle}" stroke="#fff" stroke-opacity="${takt ? 0.5 : 0.18}" stroke-width="${takt ? 1.5 : 1}"/>`;
+                if (takt && s < anzahl * schlaege) aus += `<text x="${x + 5}" y="${oben - 6}" font-size="12" font-weight="700" fill="#fff" fill-opacity="0.75">${z * proZeile + s / schlaege + 1}</text>`;
+            }
+            // Was über das Ende der Zeile klingt, geht in der nächsten weiter.
+            const anfang = z * proZeile * schlaege, schluss = anfang + anzahl * schlaege;
+            for (const n of spur.noten) {
+                if (n.start >= schluss - 0.001 || n.start + n.dauer <= anfang + 0.001) continue;
+                const von = Math.max(n.start, anfang), x = links + (von - anfang) * b + 1, kw = Math.max((Math.min(n.start + n.dauer, schluss) - von) * b - 2, 3);
+                aus += `<rect x="${x}" y="${y(n.ton) + 1}" width="${kw}" height="${h - 2}" rx="3" fill="#F3F1EA"/>`;
+                if (kw >= 20 && n.start >= anfang) aus += `<text x="${x + 4}" y="${y(n.ton) + h / 2}" dominant-baseline="central" font-size="${h - 4}" font-weight="700" fill="#000">${name(n.ton)}</text>`;
+            }
+        }
+        return `<svg class="kastenbild" viewBox="0 0 ${breite} ${zeilen * zeilenHoehe - abstand}" style="max-width: ${breite}px" role="img" aria-label="Noten als Kästchen, ${takte} Takte">${aus}</svg>`;
+    }
+    return { kaestchen, DUR_TONARTEN, MOLL_TONARTEN, laenge, laengenRaster, vorzeichen, tonText, quantisiert, ohneLeereTakte, transponiert, zeichen, svg };
 })();
 
 // MARK: Noten einspielen
@@ -2809,6 +2845,8 @@ $("slZurueck").addEventListener("click", () => { if (verwerfenOk()) { geaendert 
 $("slDetailsKnopf").addEventListener("click", () => detailsZeigen(!$("slDetails").classList.contains("offen")));
 
 // Songansicht wie in der App und auf der Leseseite: Transponieren, Akkordzeilen, Liedtext mit Farbmarken.
+let notenAlsKaestchen = false;
+try { notenAlsKaestchen = localStorage.getItem("notenAlsKaestchen") === "1"; } catch (e) {}
 const Vorschau = (() => {
     const KREUZE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
     const BES = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
@@ -2900,6 +2938,13 @@ const Vorschau = (() => {
         return '<div class="vab"' + stil(art && farben[art.farbe]) + ">" + (b.titel ? "<h3><span>" + html(b.titel) + '</span><span class="linie"></span></h3>' : "")
             + "<pre>" + textHTML(b.text) + "</pre></div>";
     }
+    /// Noten eines Abschnitts mit Umschalter: Notenbild oder Kästchen mit Takten.
+    function notenFeld(spur) {
+        const k = notenAlsKaestchen;
+        return '<div class="vnoten' + (k ? " kaesten" : "") + '" hidden><div class="reiter">'
+            + [["0", "Noten"], ["1", "Kästchen"]].map(([wert, name]) => '<button type="button" data-notenart="' + wert + '"' + (k === (wert === "1") ? ' class="an"' : "") + ">" + name + "</button>").join("")
+            + "</div>" + Notensatz.svg(spur, 700, 9) + Notensatz.kaestchen(spur, 700) + "</div>";
+    }
     function akkordBlock(a, schritte, mitB) {
         const art = artVon(a), leer = !String(a.akkorde || "").trim();
         // Leere Sektion (wiederholt die Akkorde von oben): nur der Name, ohne Linie, wie in der App.
@@ -2907,7 +2952,7 @@ const Vorschau = (() => {
             + (a.wiederholungen > 1 ? '<span class="mal">×' + html(a.wiederholungen) + "</span>" : "")
             + (a.hinweis ? "<small>" + html(a.hinweis) + "</small>" : "") + (leer ? "" : '<span class="linie"></span>')
             + (a.noten ? '<button type="button" class="knopf klein" data-notenzeigen="1" aria-expanded="false" title="Noten zeigen">♫ Noten</button>' : "") + "</h3>"
-            + (a.noten ? '<div class="vnoten" hidden>' + Notensatz.svg(Notensatz.ohneLeereTakte(Notensatz.transponiert(a.noten, schritte)), 700, 9) + "</div>" : "")
+            + (a.noten ? notenFeld(Notensatz.ohneLeereTakte(Notensatz.transponiert(a.noten, schritte))) : "")
             + (leer ? "" : '<pre class="akk">' + akkordeHTML(a.akkorde, schritte, mitB) + "</pre>") + "</div>";
     }
     // Erst alle Akkorde, darunter der ganze Text.
@@ -2949,8 +2994,16 @@ const Vorschau = (() => {
     return { songHTML, tonartText };
 })();
 
-// Noten eines Abschnitts in der Songansicht auf- und zuklappen
+// Noten eines Abschnitts in der Songansicht auf- und zuklappen, als Notenbild oder als Kästchen (bleibt gespeichert)
 document.addEventListener("click", e => {
+    const art = e.target.closest("[data-notenart]");
+    if (art) {
+        notenAlsKaestchen = art.dataset.notenart === "1";
+        try { localStorage.setItem("notenAlsKaestchen", notenAlsKaestchen ? "1" : "0"); } catch (_) {}
+        document.querySelectorAll(".vnoten").forEach(f => f.classList.toggle("kaesten", notenAlsKaestchen));
+        document.querySelectorAll("[data-notenart]").forEach(k => k.classList.toggle("an", (k.dataset.notenart === "1") === notenAlsKaestchen));
+        return;
+    }
     const knopf = e.target.closest("[data-notenzeigen]");
     if (!knopf) return;
     const feld = knopf.closest(".vab").querySelector(".vnoten");
