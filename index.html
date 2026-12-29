@@ -641,8 +641,12 @@
         <button type="button" class="knopf" id="nSchritt" title="Ohne Zeitdruck: Jede Taste setzt eine Note und rückt ein Raster weiter">Schritt für Schritt</button>
         <button type="button" class="knopf" id="nPause">Pause</button>
         <button type="button" class="knopf" id="nZurueck" title="Letzten Schritt löschen">⌫ Schritt</button>
+    </div>
+    <div class="nzeile">
         <button type="button" class="knopf" id="nMarkieren" title="Mit dem Finger einen Rahmen um Noten ziehen. Mit der Maus geht das immer, Umschalt nimmt Noten dazu">Rahmen</button>
         <button type="button" class="knopf" id="nAlle" title="Alle Noten markieren (Cmd/Strg A)">Alle markieren</button>
+        <button type="button" class="knopf" id="nKopieren" title="Markierte Noten kopieren (Cmd/Strg C)">Kopieren</button>
+        <button type="button" class="knopf" id="nEinfuegen" title="Kopierte Noten an der grünen Linie einfügen (Cmd/Strg V), auch in einem anderen Abschnitt">Einfügen</button>
         <button type="button" class="knopf" id="nQuantisieren" title="Markierte Noten auf das Raster rücken; ohne Markierung alle">Quantisieren</button>
         <button type="button" class="knopf" id="nRueckgaengig" title="Rückgängig">↶</button>
         <button type="button" class="knopf" id="nWeg" title="Markierte Noten löschen (Entf)">Löschen</button>
@@ -1841,6 +1845,7 @@ const Noteneditor = (() => {
     let schrittModus = false, schrittBeginn = null;
     let gedrueckt = new Set(), tastaturStart = 60;
     let zoomBreite = 60, zoomHoehe = 16, mitklingen = false;
+    let ablage = null;                    // kopierte Noten, ab 0 gezählt; bleiben auch für andere Abschnitte und Songs
     let laengenTeil = 32, klickAn = false, klickWeg = null;   // Längen rasten auf 1/32 oder 1/16 ein; Klick beim Abspielen
     try {
         zoomBreite = Number(localStorage.getItem("notenZoomBreite")) || 60;
@@ -1923,24 +1928,24 @@ const Noteneditor = (() => {
         messen();
         const sek = 60 / tempo();
         nullZeit = ton.currentTime + 0.15;
+        // Aufnehmen: einen Takt vor dem Takt mit der grünen Linie beginnen, damit die Eins des Klicks auf der Eins liegt.
+        nullSchlag = art === "abspielen" ? cursor : Math.floor(cursor / spur.schlaege) * spur.schlaege - spur.schlaege;
+        // Vorhandene Noten klingen ab der grünen Linie, auch beim Aufnehmen.
+        for (const n of spur.noten) {
+            const von = Math.max(n.start, cursor), bis = Math.min(n.start + n.dauer * 0.95, laenge());
+            if (bis > von) spiele(n.ton, nullZeit + (von - nullSchlag) * sek, (bis - von) * sek);
+        }
         if (art === "abspielen") {
-            nullSchlag = cursor;
-            for (const n of spur.noten) {
-                const von = Math.max(n.start, cursor), bis = n.start + n.dauer * 0.95;
-                if (bis > von) spiele(n.ton, nullZeit + (von - cursor) * sek, (bis - von) * sek);
-            }
             // Der Klick läuft immer mit, nur stumm; so lässt er sich mittendrin zuschalten.
             klickWeg = ton.createGain();
             klickWeg.gain.value = klickAn ? 1 : 0;
             klickWeg.connect(ausgang);
             for (let s = Math.ceil(cursor - 0.001); s < laenge(); s++) klick(nullZeit + (s - cursor) * sek, s % spur.schlaege === 0, klickWeg);
         } else {
-            // Einen Takt vor dem Takt mit der grünen Linie beginnen, damit die Eins des Klicks auf der Eins liegt.
             schrittModus = false;
             markiert.clear();
             aufgenommen = [];
             offen.clear();
-            nullSchlag = Math.floor(cursor / spur.schlaege) * spur.schlaege - spur.schlaege;
             for (let s = 0; nullSchlag + s < laenge(); s++) klick(nullZeit + s * sek, s % spur.schlaege === 0);
         }
         laeuft = art === "abspielen" ? art : "einzaehlen";
@@ -2068,6 +2073,8 @@ const Noteneditor = (() => {
         if (befehl && taste === "s") { e.preventDefault(); e.stopImmediatePropagation(); fertig(); return speichern(); }
         const feld = e.target.closest && e.target.closest("input:not([type=checkbox]), select");
         if (befehl && taste === "z" && !feld) { e.preventDefault(); return rueckgaengig(); }
+        if (befehl && taste === "c" && !feld && markiert.size) { e.preventDefault(); return kopieren(); }
+        if (befehl && taste === "v" && !feld && ablage) { e.preventDefault(); return einfuegen(); }
         if (befehl && taste === "a" && !feld) { e.preventDefault(); return alleMarkieren(true); }
         if (befehl || e.altKey || feld) return;
         const i = TASTEN.indexOf(e.code);
@@ -2117,6 +2124,37 @@ const Noteneditor = (() => {
         if (!markiert.size || laeuft) return;
         const weg = new Set(markiert);
         aendere(s => s.noten = s.noten.filter(n => !weg.has(n.id)));
+    }
+    function kopieren() {
+        if (!markiert.size || laeuft) return;
+        const dabei = spur.noten.filter(n => markiert.has(n.id)), erster = Math.min(...dabei.map(n => n.start));
+        ablage = { nenner: spur.nenner, noten: dabei.map(n => ({ ton: n.ton, start: n.start - erster, dauer: n.dauer })) };
+        knoepfeZeigen();
+    }
+    /// Fügt die kopierten Noten ein: Die erste liegt auf der grünen Linie, fehlende Takte kommen dazu. Danach steht die Linie
+    /// hinter dem Eingefügten (auf dem nächsten Schlag), so reiht noch einmal Einfügen es direkt an.
+    /// Liegen dort schon genau diese Noten, etwa gleich nach dem Kopieren, kommt die Kopie dahinter.
+    function einfuegen() {
+        if (!ablage || laeuft) return;
+        // Eine Zählzeit kann hier einen anderen Notenwert haben, z. B. in 6/8 statt 4/4.
+        const faktor = spur.nenner / ablage.nenner;
+        const kopie = ablage.noten.map(n => ({ id: uuid(), ton: n.ton, start: n.start * faktor, dauer: n.dauer * faktor }));
+        const breite = Math.ceil(Math.max(...kopie.map(n => n.start + n.dauer)) - 0.001);
+        const stelle = (n, ab = 0) => n.ton + "-" + Math.round((ab + n.start) * 48), da = new Set(spur.noten.map(n => stelle(n)));
+        const ab = kopie.every(n => da.has(stelle(n, cursor))) ? cursor + breite : cursor;
+        const neu = kopie.map(n => ({ ...n, start: ab + n.start })), letzter = Math.max(...neu.map(n => n.start));
+        const takte = Math.min(Math.max(spur.takte, Math.floor((letzter + 0.001) / spur.schlaege) + 1), Math.max(32, spur.takte));
+        const dazu = neu.filter(n => n.start < takte * spur.schlaege && !da.has(stelle(n)));
+        markiert = new Set(dazu.map(n => n.id));
+        if (dazu.length) aendere(s => {
+            s.takte = takte;
+            s.noten.push(...dazu);
+            s.noten.sort((a, b) => a.start - b.start || a.ton - b.ton);
+        });
+        else zeigen();
+        cursor = Math.min(ab + breite, laenge());
+        schrittBeginn = null;
+        linienZeigen(true);
     }
     function alleMarkieren(an) {
         if (laeuft) return;
@@ -2188,6 +2226,8 @@ const Noteneditor = (() => {
         const anzahl = markiert.size, alle = anzahl > 0 && anzahl === spur.noten.length;
         $("nWeg").disabled = an || !anzahl;
         $("nWeg").textContent = "Löschen" + (anzahl ? ` (${anzahl})` : "");
+        $("nKopieren").disabled = an || !anzahl;
+        $("nEinfuegen").disabled = an || !ablage;
         $("nQuantisieren").textContent = "Quantisieren" + (anzahl ? ` (${anzahl})` : "");
         $("nAlle").textContent = alle ? "Aufheben" : "Alle markieren";
         $("nMarkieren").classList.toggle("an", rahmenModus);
@@ -2384,6 +2424,8 @@ const Noteneditor = (() => {
     klickAuf("nSchritt", () => { schrittModus = !schrittModus; schrittBeginn = null; markiert.clear(); if (cursor >= laenge()) cursor = 0; zeigen(); });
     klickAuf("nPause", weiter);
     klickAuf("nZurueck", schrittZurueck);
+    klickAuf("nKopieren", kopieren);
+    klickAuf("nEinfuegen", einfuegen);
     klickAuf("nQuantisieren", quantisieren);
     klickAuf("nAlle", () => alleMarkieren(markiert.size < spur.noten.length));
     klickAuf("nMarkieren", () => { rahmenModus = !rahmenModus; knoepfeZeigen(); });
