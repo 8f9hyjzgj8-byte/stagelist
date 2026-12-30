@@ -1661,8 +1661,11 @@ const Notensatz = (() => {
             return { ...n, start, dauer: ende > start + 0.01 ? ende - start : d };
         }) };
     }
+    /// Name der Taste ohne Oktave, in der eingestellten Notenschrift (H oder B).
+    const tastenName = (ton, vz) => html(Vorschau.tonartText(tonText(ton, vz).replace(/-?\d+$/, "")));
     /// Das Notenbild als SVG, umgebrochen auf `breite`; `h` ist der Abstand der Notenlinien.
-    function svg(spur, breite, h) {
+    /// `platz` kommt oben je Zeile dazu, wenn die Tastennamen ihn brauchen (zweiter Durchlauf).
+    function svg(spur, breite, h, platz = 0) {
         breite = Math.max(breite, 240);
         spur = lesbar(spur);
         const z = zeichen(spur), vz = vorzeichen(spur.tonart), alt = alterationen(vz), taktLaenge = spur.schlaege * 4 / Math.max(spur.nenner, 1);
@@ -1673,7 +1676,9 @@ const Notensatz = (() => {
         const proZeile = Math.max(1, Math.floor((breite - kopfBreite(true)) / (taktLaenge * h * 3.8 + h * 2)));
         const zeilen = Math.max(1, Math.ceil(spur.takte / proZeile));
         const stufen = spur.noten.map(n => name(n.ton, vz).stufe);
-        const oben = Math.max(h * 4, (Math.max(38, ...stufen) - 38) * h / 2 + h * 4.2), unten = Math.max(h * 4, (30 - Math.min(30, ...stufen)) * h / 2 + h * 4.2);
+        // Töne je Zeichen, die hier zum ersten Mal vorkommen: Nur über ihnen steht der Name der Taste.
+        const gesehen = new Set(), neueToene = z.map(p => [...p.toene].sort((a, b) => a - b).filter(t => !gesehen.has(t) && gesehen.add(t)));
+        const oben = Math.max(h * 4, (Math.max(38, ...stufen) - 38) * h / 2 + h * 4.2) + platz, unten = Math.max(h * 4, (30 - Math.min(30, ...stufen)) * h / 2 + h * 4.2);
         const zeilenHoehe = oben + 4 * h + unten, zeile = takt => Math.floor(takt / proZeile), linieOben = zl => zl * zeilenHoehe + oben;
         // y einer Stufe: E4 = 30 ist die unterste Linie, F5 = 38 die oberste.
         const y = (stufe, zl) => linieOben(zl) + (38 - stufe) * h / 2;
@@ -1801,7 +1806,7 @@ const Notensatz = (() => {
         });
 
         // Triolen: eine „3“ über der Gruppe, mit Klammer, wenn sie nicht als ein Balken zusammenhängt. Sechzehntel-Triolen als Sextole.
-        const triolen = new Map();
+        const triolen = new Map(), triolenOben = {};
         z.forEach((p, k) => { if (p.triole != null) triolen.set(p.triole, [...(triolen.get(p.triole) || []), k]); });
         for (const ks of triolen.values()) {
             const zl = zeile(z[ks[0]].takt);
@@ -1811,10 +1816,28 @@ const Notensatz = (() => {
                 if (halsEnde[k] !== null) o = Math.min(o, halsEnde[k] - h * 0.6);
             }
             const yb = o - h * 0.9, x1 = x(ks[0]) - h * 0.2, x2 = x(ks[ks.length - 1]) + kopfB + h * 0.2, mitte = (x1 + x2) / 2;
+            for (const k of ks) triolenOben[k] = yb - h * 0.7;
             if (!(gruppeVon[ks[0]] >= 0 && ks.every(k => gruppeVon[k] === gruppeVon[ks[0]])))
                 pfad(`M${f(x1)} ${f(yb + h * 0.6)}V${f(yb)}H${f(mitte - h * 0.9)}M${f(mitte + h * 0.9)} ${f(yb)}H${f(x2)}V${f(yb + h * 0.6)}`, 1);
             text(ks.some(k => z[k].wert <= 0.25) ? 6 : 3, mitte, yb, h * 1.5, 'font-weight="700" font-style="italic" font-family="Georgia,serif"');
         }
+
+        // Name der Taste über der Note, jeder Ton nur beim ersten Mal. Steht frei über Linien, Hals, Balken und Bogen;
+        // Namen, die sich berühren würden, rücken eine Reihe höher.
+        const belegt = [];
+        z.forEach((p, k) => {
+            if (!neueToene[k].length) return;
+            const zl = zeile(p.takt), mitte = x(k) + kopfB / 2, kopfOben = Math.min(...stufenVon(p).map(s => y(s, zl)));
+            let yy = Math.min(linieOben(zl), kopfOben - h * (p.gebunden ? 1.4 : 0.5), triolenOben[k] ?? Infinity, halsEnde[k] ?? Infinity) - h * 0.9;
+            for (const ton of neueToene[k]) {
+                const t = tastenName(ton, vz), b = t.length * h * 1.35 * 0.7 + h * 0.5;
+                while (belegt.some(a => a.zl === zl && Math.abs(a.x - mitte) < (a.b + b) / 2 && Math.abs(a.y - yy) < h * 1.2)) yy -= h * 1.35;
+                belegt.push({ zl, x: mitte, y: yy, b });
+                text(t, mitte, yy, h * 1.35, 'font-weight="700" opacity="0.8" class="taste"');
+            }
+        });
+        const fehlt = Math.max(0, ...belegt.map(a => h * 0.8 - (a.y - a.zl * zeilenHoehe)));
+        if (fehlt > 0.01 && !platz) return svg(spur, breite, h, fehlt);
 
         // Balken
         for (const { g, runter, y: by } of gruppen) {
@@ -1838,7 +1861,7 @@ const Notensatz = (() => {
         const b = Math.min((breite - links - 1) / (proZeile * schlaege), spur.nenner === 8 ? 14 : 21);   // wenige Takte nicht über die ganze Breite ziehen
         const hoechster = (hoehen.length ? Math.max(...hoehen) : 72) + 1, tiefster = Math.min((hoehen.length ? Math.min(...hoehen) : 66) - 1, hoechster - 6);
         const rolle = (hoechster - tiefster + 1) * h, zeilenHoehe = kopf + rolle + abstand, zeilen = Math.ceil(takte / proZeile);
-        const vz = vorzeichen(spur.tonart), name = ton => html(Vorschau.tonartText(tonText(ton, vz).replace(/-?\d+$/, "")));
+        const vz = vorzeichen(spur.tonart), name = ton => tastenName(ton, vz);
         const flaeche = (x, y, w, hh, farbe, deck) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${farbe}" fill-opacity="${deck}"/>`;
         let aus = "";
         for (let z = 0; z < zeilen; z++) {
