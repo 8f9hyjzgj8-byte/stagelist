@@ -1832,11 +1832,12 @@ const Notensatz = (() => {
     /// Dieselben Noten als Kästchen wie im Editor, mit nummerierten Takten und Tonnamen, wie gespielt und ohne Runden fürs
     /// Notenbild. (Genauso `KaestchenAnzeige` in der App.)
     function kaestchen(spur, breite) {
-        const links = 30, kopf = 20, abstand = 12, schlaege = Math.max(spur.schlaege, 1), takte = Math.max(spur.takte, 1), hoehen = spur.noten.map(n => n.ton);
-        const proZeile = Math.max(1, Math.min(takte, Math.floor((breite - links) / (schlaege * (spur.nenner === 8 ? 20 : 30)))));
-        const b = Math.min((breite - links - 1) / (proZeile * schlaege), 70);   // wenige Takte nicht über die ganze Breite ziehen
+        const links = 24, kopf = 15, abstand = 12, h = 8, schlaege = Math.max(spur.schlaege, 1), takte = Math.max(spur.takte, 1), hoehen = spur.noten.map(n => n.ton);
+        const passen = Math.floor((breite - links) / (schlaege * (spur.nenner === 8 ? 10 : 16)));
+        const proZeile = Math.max(1, Math.min(takte, passen >= 4 ? Math.floor(passen / 4) * 4 : passen));   // lieber 4 oder 8 Takte je Zeile als 5 oder 9
+        const b = Math.min((breite - links - 1) / (proZeile * schlaege), spur.nenner === 8 ? 14 : 21);   // wenige Takte nicht über die ganze Breite ziehen
         const hoechster = (hoehen.length ? Math.max(...hoehen) : 72) + 1, tiefster = Math.min((hoehen.length ? Math.min(...hoehen) : 66) - 1, hoechster - 6);
-        const h = hoechster - tiefster > 26 ? 13 : 16, rolle = (hoechster - tiefster + 1) * h, zeilenHoehe = kopf + rolle + abstand, zeilen = Math.ceil(takte / proZeile);
+        const rolle = (hoechster - tiefster + 1) * h, zeilenHoehe = kopf + rolle + abstand, zeilen = Math.ceil(takte / proZeile);
         const vz = vorzeichen(spur.tonart), name = ton => html(Vorschau.tonartText(tonText(ton, vz).replace(/-?\d+$/, "")));
         const flaeche = (x, y, w, hh, farbe, deck) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${farbe}" fill-opacity="${deck}"/>`;
         let aus = "";
@@ -1845,20 +1846,19 @@ const Notensatz = (() => {
             aus += flaeche(links, oben, w, rolle, "#fff", 0.06);
             for (let t = tiefster; t <= hoechster; t++) {
                 if ([1, 3, 6, 8, 10].includes(((t % 12) + 12) % 12)) aus += flaeche(links, y(t), w, h, "#000", 0.35);
-                if (hoehen.includes(t)) aus += `<text x="${links - 6}" y="${y(t) + h / 2}" text-anchor="end" dominant-baseline="central" font-size="${h - 4}" font-weight="700" fill="#8E93A3">${name(t)}</text>`;
+                if (hoehen.includes(t)) aus += `<text x="${links - 5}" y="${y(t) + h / 2}" text-anchor="end" dominant-baseline="central" font-size="7.5" font-weight="700" fill="#8E93A3">${name(t)}</text>`;
             }
             for (let s = 0; s <= anzahl * schlaege; s++) {
                 const takt = s % schlaege === 0, x = links + s * b;
-                aus += `<path d="M${x} ${takt ? oben - kopf + 4 : oben}V${oben + rolle}" stroke="#fff" stroke-opacity="${takt ? 0.5 : 0.18}" stroke-width="${takt ? 1.5 : 1}"/>`;
-                if (takt && s < anzahl * schlaege) aus += `<text x="${x + 5}" y="${oben - 6}" font-size="12" font-weight="700" fill="#fff" fill-opacity="0.75">${z * proZeile + s / schlaege + 1}</text>`;
+                aus += `<path d="M${x} ${takt ? oben - kopf + 3 : oben}V${oben + rolle}" stroke="#fff" stroke-opacity="${takt ? 0.5 : 0.18}" stroke-width="${takt ? 1.5 : 1}"/>`;
+                if (takt && s < anzahl * schlaege) aus += `<text x="${x + 4}" y="${oben - 4}" font-size="10" font-weight="700" fill="#fff" fill-opacity="0.75">${z * proZeile + s / schlaege + 1}</text>`;
             }
             // Was über das Ende der Zeile klingt, geht in der nächsten weiter.
             const anfang = z * proZeile * schlaege, schluss = anfang + anzahl * schlaege;
             for (const n of spur.noten) {
                 if (n.start >= schluss - 0.001 || n.start + n.dauer <= anfang + 0.001) continue;
-                const von = Math.max(n.start, anfang), x = links + (von - anfang) * b + 1, kw = Math.max((Math.min(n.start + n.dauer, schluss) - von) * b - 2, 3);
-                aus += `<rect x="${x}" y="${y(n.ton) + 1}" width="${kw}" height="${h - 2}" rx="3" fill="#F3F1EA"/>`;
-                if (kw >= 20 && n.start >= anfang) aus += `<text x="${x + 4}" y="${y(n.ton) + h / 2}" dominant-baseline="central" font-size="${h - 4}" font-weight="700" fill="#000">${name(n.ton)}</text>`;
+                const von = Math.max(n.start, anfang), x = links + (von - anfang) * b + 0.75, kw = Math.max((Math.min(n.start + n.dauer, schluss) - von) * b - 1.5, 2.5);
+                aus += `<rect x="${x}" y="${y(n.ton) + 0.5}" width="${kw}" height="${h - 1}" rx="2" fill="#F3F1EA"/>`;
             }
         }
         return `<svg class="kastenbild" viewBox="0 0 ${breite} ${zeilen * zeilenHoehe - abstand}" style="max-width: ${breite}px" role="img" aria-label="Noten als Kästchen, ${takte} Takte">${aus}</svg>`;
