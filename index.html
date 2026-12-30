@@ -385,7 +385,6 @@
     .notenbild, .kastenbild { display: block; width: 100%; height: auto; }
     .vnoten .reiter { width: 200px; margin-bottom: 10px; } .vnoten .reiter button { padding: 4px 12px; font-size: 13px; }
     .vnoten .kastenbild, .vnoten.kaesten .notenbild { display: none; } .vnoten.kaesten .kastenbild { display: block; }
-    .abschnitt .notenbild { margin: 4px 0 10px; cursor: pointer; }
     .knopf.klein.an, #notenEditor .knopf.an { background: var(--text); border-color: var(--text); color: #000; }
     .vab .vnoten { margin: 4px 0 12px; } .vab .vnoten[hidden] { display: none; }
     #notenEditor { display: none; position: fixed; inset: 0; z-index: 14; flex-direction: column; background: var(--hg); }
@@ -1386,7 +1385,6 @@ function abschnitteZeigen() {
                 <button type="button" class="knopf klein" data-aktion="kopie" title="Duplizieren">⧉</button>
                 <button type="button" class="knopf klein gefahr" data-aktion="weg" title="Löschen">✕</button>
             </div>
-            ${a.noten ? `<div data-aktion="noten" title="Noten bearbeiten">${Notensatz.svg(Notensatz.ohneLeereTakte(a.noten), ($("abschnitte").clientWidth || 740) - 26, 7)}</div>` : ""}
             <textarea data-feld="akkorde" spellcheck="false" rows="${Math.max(2, a.akkorde.split("\n").length + 1)}">${html(a.akkorde)}</textarea>
         </div>`).join("") || '<span class="hilfe">Noch keine Abschnitte.</span>';
 }
