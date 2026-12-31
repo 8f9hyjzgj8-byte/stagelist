@@ -128,7 +128,8 @@ h2.gruppe:first-child { margin-top: 4px; }
   .teiler .seite .marke { font-size: 10px; padding: 1px 5px; }
   .teiler .seite .tonart { font-size: 15px; }
   .teiler .blaettern { display: none; }
-  /* Neben dem Split ist die Setliste schmaler, damit Text und Akkorde Platz behalten. */
+  /* Neben dem Split ist die Setliste schmaler, damit Text und Akkorde Platz behalten; die Tonart steht dort nur im Song. */
+  body.geteilt .teiler .seite .hinten { display: none; }
   body.geteilt main.breit { max-width: none; }
   body.geteilt .teiler { grid-template-columns: clamp(190px, 21vw, 300px) minmax(0, 1fr); gap: 10px; }
 }
