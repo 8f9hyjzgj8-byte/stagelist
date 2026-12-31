@@ -284,6 +284,12 @@
     .zeile-s .bearbeiten select { padding: 5px 6px; font-size: 13px; }
     .zeile-s .bearbeiten .knoepfe { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; }
     .zeile-s .bearbeiten .d { flex: 1; font: 13px var(--mono); color: var(--gedimmt); }
+    /* Marker: auffälliger Hinweis vor einem Song, die Spitze zeigt auf ihn. */
+    .zeile-s .markerfeld { position: relative; margin: 8px 8px 6px; padding: 7px 12px; border-radius: 10px; background: #FF2D95; color: #000; font-size: 15px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; cursor: pointer; }
+    .zeile-s .markerfeld[hidden] { display: none; }
+    .zeile-s .markerfeld::before { content: "↓"; margin-right: 8px; }
+    .zeile-s .markerfeld::after { content: ""; position: absolute; left: 10px; top: 100%; border: 9px solid transparent; border-top-color: #FF2D95; border-bottom: 0; }
+    .zeile-s .bearbeiten .marker { grid-column: 1 / -1; padding: 6px 8px; font-size: 14px; }
     .medleymarke { padding: 4px 14px; border-top: 1px solid var(--rand); border-left: 2px solid var(--text); font-size: 11px; font-weight: 800; letter-spacing: 1px; }
     .medleymarke.ende { border-top: 0; }
     /* Songansicht rechts */
@@ -2818,6 +2824,7 @@ function zeileHTML(e, k, n, saenger) {
             <select data-feld="modus" title="Modus">
                 ${["", "P", "1", "2"].map(m => `<option value="${m}"${(e.modus || "") === m ? " selected" : ""}>${m || "–"}</option>`).join("")}
             </select>
+            <input type="text" class="marker" data-feld="marker" value="${html(e.marker || "")}" placeholder="Marker vor dem Song, z. B. Gitarre wechseln" aria-label="Marker vor dem Song">
             <span class="knoepfe">
                 <span class="d">${dauerText(songDauer(songVon(e.songID)))}</span>
                 <button type="button" class="knopf klein" data-aktion="e-hoch" title="Nach oben">↑</button>
@@ -2828,6 +2835,7 @@ function zeileHTML(e, k, n, saenger) {
     }
     return (lage && lage.start ? `<div class="medleymarke">MEDLEY-START</div>` : "")
         + `<div class="zeile-s${gewaehlt ? " gewaehlt" : ""}${lage ? " medley" : ""}" data-k="${k}" data-n="${n}">
+        <div class="markerfeld"${e.marker ? "" : " hidden"}>${html(e.marker || "")}</div>
         <div class="reihe">
             <span class="griff" draggable="true" title="Ziehen zum Umsortieren">⠿</span>
             <span class="song"><b>${html(song.titel)}</b><span class="k">${html(unter)}</span></span>
@@ -3059,6 +3067,14 @@ $("setNeu").addEventListener("click", () => {
 $("sets").addEventListener("input", e => {
     const feld = e.target.dataset.feld;
     const setEl = e.target.closest(".set");
+    if (feld === "marker") {
+        // Beim Tippen nur den Marker selbst ändern; neu gezeichnet verlöre das Feld den Cursor.
+        const zeile = e.target.closest(".zeile-s"), text = e.target.value.trim(), feldAnzeige = zeile.querySelector(".markerfeld");
+        sl.sets[Number(zeile.dataset.k)].eintraege[Number(zeile.dataset.n)].marker = text || null;
+        feldAnzeige.textContent = text;
+        feldAnzeige.hidden = !text;
+        return markieren(true);
+    }
     if (!feld || !setEl || e.target.closest(".zeile-s")) return;
     const set = sl.sets[Number(setEl.dataset.k)];
     set[feld] = feld === "pauseMinuten" ? Math.max(0, Number(e.target.value) || 0) : e.target.value;
@@ -3068,7 +3084,7 @@ $("sets").addEventListener("input", e => {
 $("sets").addEventListener("change", e => {
     const zeile = e.target.closest(".zeile-s");
     const feld = e.target.dataset.feld;
-    if (!zeile || !feld) return;
+    if (!zeile || !feld || feld === "marker") return;
     const eintrag = sl.sets[Number(zeile.dataset.k)].eintraege[Number(zeile.dataset.n)];
     const wert = e.target.value || null;
     eintrag[feld] = wert;
@@ -3085,7 +3101,7 @@ $("sets").addEventListener("click", e => {
     const aktion = e.target.dataset.aktion;
     if (!aktion) {
         // Tipp auf eine Zeile: Sie wird gewählt, rechts erscheint der Song.
-        const reihe = e.target.closest(".reihe");
+        const reihe = e.target.closest(".reihe, .markerfeld");
         if (!reihe || e.target.closest(".griff")) return;
         const zeile = reihe.closest(".zeile-s");
         const id = sl.sets[Number(zeile.dataset.k)].eintraege[Number(zeile.dataset.n)].id;
@@ -4026,7 +4042,7 @@ function anzeigeWert(feld, wert) {
     if (feld === "saenger") return paare(wert).map(([id, w]) => name(daten.saenger, id) + (w.tonart ? ` (${w.tonart})` : "")).join(", ") || "–";
     if (feld === "abschnitte") return wert.map(a => `${name(daten.abschnittArten, a.artID)}: ${a.akkorde || ""}${a.noten ? ` (Noten: ${a.noten.noten.length})` : ""}`).join("\n") || "–";
     if (feld === "sets") return wert.map(set => `${set.name}:\n` + set.eintraege.map((e, i) =>
-        `${i + 1}. ${(songVon(e.songID) || {}).titel || "gelöschter Song"}`).join("\n")).join("\n\n");
+        `${e.marker ? `↓ ${e.marker}\n` : ""}${i + 1}. ${(songVon(e.songID) || {}).titel || "gelöschter Song"}`).join("\n")).join("\n\n");
     if (typeof wert === "boolean") return wert ? "Ja" : "Nein";
     return typeof wert === "object" ? JSON.stringify(wert) : String(wert);
 }

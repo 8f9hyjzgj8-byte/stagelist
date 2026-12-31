@@ -60,6 +60,10 @@ h2.gruppe:first-child { margin-top: 4px; }
 .zeile .mitte { flex: 1; min-width: 0; }
 .zeile .mitte b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .zeile .mitte span { display: block; font-size: 13px; color: var(--gedimmt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Marker: auffälliger Hinweis vor einem Song, die Spitze zeigt auf ihn. */
+.markerfeld { position: relative; margin: 8px 8px 6px; padding: 8px 12px; border-radius: 10px; background: #FF2D95; color: #000; font-size: 15px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+.markerfeld::before { content: "↓"; margin-right: 8px; }
+.markerfeld::after { content: ""; position: absolute; left: 10px; top: 100%; border: 9px solid transparent; border-top-color: #FF2D95; border-bottom: 0; }
 .zeile.medley { border-left: 4px solid var(--jetzt); }
 .zeile.medley + .zeile.medley.weiter { border-top-color: transparent; }
 /* Anfang und Ende eines Medleys (verbundene Songs, die ohne Stopp durchgespielt werden). */
@@ -772,7 +776,8 @@ function reihe(l, x, wie = {}) {
     ? '<button class="flagge" data-flagge="' + html(e.id) + '" aria-pressed="' + (marke === "naechster") + '" aria-label="'
       + (marke === "naechster" ? "Als Nächster markiert, antippen hebt es auf" : "Als nächsten Song markieren") + '">⚑</button>' : "";
   const zeile = flagge ? '<div class="paar">' + knopf + flagge + "</div>" : knopf;
-  return wie.oben ? zeile : medleyMarkeHTML(lage, true) + zeile + medleyMarkeHTML(lage, false);
+  const marker = e.marker ? '<div class="markerfeld">' + html(e.marker) + "</div>" : "";
+  return wie.oben ? marker + zeile : medleyMarkeHTML(lage, true) + marker + zeile + medleyMarkeHTML(lage, false);
 }
 // Oberer Teil der Playlist: aufklappbar die Songs davor, dann fest der laufende und der nächste Song.
 function playlistKopfHTML(l, p, wie) {
