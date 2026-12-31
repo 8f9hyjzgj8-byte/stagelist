@@ -128,6 +128,9 @@ h2.gruppe:first-child { margin-top: 4px; }
   .teiler .seite .marke { font-size: 10px; padding: 1px 5px; }
   .teiler .seite .tonart { font-size: 15px; }
   .teiler .blaettern { display: none; }
+  /* Neben dem Split ist die Setliste schmaler, damit Text und Akkorde Platz behalten. */
+  body.geteilt main.breit { max-width: none; }
+  body.geteilt .teiler { grid-template-columns: clamp(190px, 21vw, 300px) minmax(0, 1fr); gap: 10px; }
 }
 .pause { padding: 8px 14px; border-top: 1px solid var(--rand); color: var(--gedimmt); font-size: 13px; text-align: center; }
 
@@ -785,24 +788,18 @@ function songZeigen(l, e) {
   const gleicherSong = gezeigterEintrag === e.id, felderGerollt = {};
   haupt.querySelectorAll(".feld").forEach(f => { felderGerollt[f.dataset.feld] = f.scrollTop; });
   haupt.classList.add("breit");
-  if (geteilt) {
-    // Im Splitmodus gehört die ganze Breite dem Text und den Akkorden; geblättert wird über die Knöpfe darüber.
-    haupt.innerHTML = offlineHTML() + kopfTeil + blaettern + inhalt;  // im Split zeigt der Kopf „Medley 2/3“
-    window.scrollTo(0, 0);
-    splitHoehe();
-    if (gleicherSong) haupt.querySelectorAll(".feld").forEach(f => { f.scrollTop = felderGerollt[f.dataset.feld] || 0; });
-  } else {
-    haupt.innerHTML = offlineHTML() + '<div class="teiler"><nav class="seite" aria-label="Setliste">' + seiteHTML(l, e) + "</nav><div>"
-      + kopfTeil + '<div class="inhalt">' + inhalt + "</div>" + (r === "drummer" ? "" : durchHTML(false)) + blaettern + "</div></div>";
-    const seite = haupt.querySelector(".seite"), marke = seite.querySelector(".aktuell");
-    if (gerollt !== null) seite.scrollTop = gerollt;
-    // Nur beim Wechsel des Songs nach oben springen, nicht bei jeder Aktualisierung im Hintergrund.
-    if (!gleicherSong) {
-      window.scrollTo(0, 0);
-      // Der offene Song steht in der linken Spalte im Blick (nur diese Spalte rollt, nicht die Seite).
-      if (marke && seite.clientHeight) seite.scrollTop = Math.max(0, marke.offsetTop - seite.clientHeight / 3);
-    }
-  }
+  // Auf breiten Bildschirmen steht links immer die Setliste, auch neben dem Split; schmale zeigen dafür die Knöpfe zum Blättern.
+  haupt.innerHTML = offlineHTML() + '<div class="teiler"><nav class="seite" aria-label="Setliste">' + seiteHTML(l, e) + "</nav><div>"
+    + kopfTeil + (geteilt ? blaettern + inhalt  // im Split zeigt der Kopf „Medley 2/3“
+      : '<div class="inhalt">' + inhalt + "</div>" + (r === "drummer" ? "" : durchHTML(false)) + blaettern) + "</div></div>";
+  const seite = haupt.querySelector(".seite"), marke = seite.querySelector(".aktuell");
+  if (gerollt !== null) seite.scrollTop = gerollt;
+  // Nur beim Wechsel des Songs nach oben springen, nicht bei jeder Aktualisierung im Hintergrund.
+  if (!gleicherSong || geteilt) window.scrollTo(0, 0);
+  splitHoehe();
+  if (gleicherSong) haupt.querySelectorAll(".feld").forEach(f => { f.scrollTop = felderGerollt[f.dataset.feld] || 0; });
+  // Der offene Song steht in der linken Spalte im Blick (nur diese Spalte rollt, nicht die Seite).
+  else if (marke && seite.clientHeight) seite.scrollTop = Math.max(0, marke.offsetTop - seite.clientHeight / 3);
   gezeigterEintrag = e.id;
 }
 
