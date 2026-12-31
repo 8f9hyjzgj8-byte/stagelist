@@ -60,6 +60,8 @@ h2.gruppe:first-child { margin-top: 4px; }
 .zeile .mitte { flex: 1; min-width: 0; }
 .zeile .mitte b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .zeile .mitte span { display: block; font-size: 13px; color: var(--gedimmt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zeile .rhythmus { flex: 0 1 auto; max-width: 50%; text-align: right; color: var(--jetzt); font-size: 17px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.teiler .seite .zeile .rhythmus { font-size: 15px; }
 /* Marker: auffälliger Hinweis vor einem Song, die Spitze zeigt auf ihn. */
 .markerfeld { position: relative; margin: 8px 8px 6px; padding: 8px 12px; border-radius: 10px; background: #FF2D95; color: #000; font-size: 15px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
 .markerfeld::before { content: "↓"; margin-right: 8px; }
@@ -269,7 +271,8 @@ const ROLLEN = {
   saenger: ["Sänger", "Der Liedtext. Mit „Split“ stehen die Akkorde daneben."],
   akkorde: ["Instrument", "Die Akkorde, dazu Sänger und Tonart groß."],
   drummer: ["Drummer", "Vier Lichter im Tempo und der Rhythmus."],
-  mix: ["Gemischt", "Text und Akkorde abwechselnd."]
+  mix: ["Gemischt", "Text und Akkorde abwechselnd."],
+  dj: ["DJ", "Nur die Songs der Reihe nach, mit Tempo."]
 };
 let rolle = "", wahlOffen = false, split = false, feldGroesse = { text: 18, akkorde: 18 };
 let lichterKlein = true;  // Instrument und Gemischt: Die kleinen Lichter im Songkopf laufen; ein Tipp darauf schaltet sie ab.
@@ -283,7 +286,7 @@ try {
 } catch (_) {}
 // Was ein Link hergibt: Nur der Link „Text und Akkorde“ bekommt vom Server beides geliefert.
 function rollenFuerLink() {
-  return daten.art === "beides" ? ["saenger", "akkorde", "drummer", "mix"] : (daten.art === "text" ? ["saenger", "drummer"] : ["akkorde", "drummer"]);
+  return daten.art === "beides" ? ["saenger", "akkorde", "drummer", "mix", "dj"] : (daten.art === "text" ? ["saenger", "drummer", "dj"] : ["akkorde", "drummer", "dj"]);
 }
 function aktiveRolle() { return daten && rollenFuerLink().includes(rolle) ? rolle : ""; }
 // Drummer: Beginn des Taktes und Tempo der Lichter.
@@ -599,7 +602,8 @@ function zeigen() {
   }
   if (wahlOffen || !aktiveRolle()) return wahlZeigen();
   const o = ort(), liste = o.l ? setliste(o.l) : null;
-  const eintrag = liste && o.e ? alleEintraege(liste).find(e => klein(e.id) === klein(o.e)) : null;
+  // Der DJ sieht nur die Liste, keine einzelnen Songs.
+  const eintrag = liste && o.e && aktiveRolle() !== "dj" ? alleEintraege(liste).find(e => klein(e.id) === klein(o.e)) : null;
   if (eintrag && song(eintrag.songID)) return songZeigen(liste, eintrag);
   wachHalten(false);
   gezeigterEintrag = "";
@@ -651,8 +655,15 @@ function flach(l) {
 function reihe(l, x, wie = {}) {
   const e = x.e, s = song(e.songID), sg = saenger(e.saengerID);
   if (!s) return wie.seite ? "" : '<div class="zeile"><span class="nr">' + x.nr + '</span><span class="mitte"><span>Song nicht mehr vorhanden</span></span></div>';
+  // Der DJ braucht nur die Songs: ohne Medley, Marker, Sänger und Tonart, und nicht zum Antippen.
+  if (aktiveRolle() === "dj") {
+    return '<div class="zeile"><span class="nr">' + x.nr + '</span><span class="mitte"><b>' + html(s.titel) + "</b><span>" + html(s.kuenstler || "") + "</span></span>"
+      + neuHTML(e) + (s.bpm ? '<span class="rhythmus">' + html(s.bpm) + " bpm</span>" : "") + "</div>";
+  }
   const lage = medleyLage(x.set.eintraege, x.i), ist = wie.offen && e.id === wie.offen.id;
-  const unter = wie.seite
+  // Der Drummer braucht weder Tonart noch Sänger: Bei ihm steht hinten der Rhythmus.
+  const drummer = aktiveRolle() === "drummer";
+  const unter = drummer ? [wie.seite ? "" : s.kuenstler, s.bpm ? s.bpm + " bpm" : ""] : wie.seite
     ? [(s.rhythmus || []).join(", "), s.bpm ? s.bpm + " bpm" : "", (sg || {}).name]
     : [s.kuenstler, (s.rhythmus || []).join(", "), s.bpm ? s.bpm + " bpm" : ""];  // Der Rhythmus steht direkt vor dem Tempo.
   const klassen = "zeile" + (lage ? " medley" : "") + (lage && !lage.start && !wie.seite ? " weiter" : "")
@@ -662,9 +673,9 @@ function reihe(l, x, wie = {}) {
     + '<span class="mitte"><b>' + html(s.titel) + "</b><span>" + html(unter.filter(Boolean).join(" · ")) + "</span></span>"
     + neuHTML(e)
     + (!wie.seite && e.modus ? '<span class="modus">' + html(e.modus) + "</span>" : "")
-    + (wie.seite ? "" : (sg ? '<span class="saenger"' + (farbe(sg.farbe) ? ' style="--farbe:' + farbe(sg.farbe) + '"' : "") + "><i></i>" + html(sg.name) + "</span>"
+    + (wie.seite || drummer ? "" : (sg ? '<span class="saenger"' + (farbe(sg.farbe) ? ' style="--farbe:' + farbe(sg.farbe) + '"' : "") + "><i></i>" + html(sg.name) + "</span>"
           : (e.stimme ? '<span class="saenger"><i></i>' + (e.stimme === "m" ? "M" : "W") + "</span>" : "")))
-    + hintenHTML(e, s) + "</button>";
+    + (drummer ? '<span class="rhythmus">' + html((s.rhythmus || []).join(", ")) + "</span>" : hintenHTML(e, s)) + "</button>";
   const marker = e.marker ? '<div class="markerfeld">' + html(e.marker) + "</div>" : "";
   return medleyMarkeHTML(lage, true) + marker + knopf + medleyMarkeHTML(lage, false);
 }
@@ -678,11 +689,11 @@ function setlisteZeigen(l) {
     const sekunden = set.eintraege.reduce((s, e) => s + ((song(e.songID) || {}).dauerSekunden || 0), 0);
     return '<section class="set"><h2><span>' + html(set.name || "Set " + (k + 1)) + "</span><small>"
       + eigene.length + (eigene.length === 1 ? " Song" : " Songs") + (sekunden ? " · " + dauerText(sekunden) : "")
-      + "</small>" + (leiter() ? '<button class="plus" data-plus="' + k + '" aria-label="Song zu diesem Set hinzufügen">+</button>' : "") + "</h2>"
+      + "</small>" + (leiter() && aktiveRolle() !== "dj" ? '<button class="plus" data-plus="' + k + '" aria-label="Song zu diesem Set hinzufügen">+</button>' : "") + "</h2>"
       + (eigene.map(x => reihe(l, x)).join("") || '<div class="pause">Noch keine Songs</div>')
       + (set.pauseMinuten > 0 ? '<div class="pause">Pause ' + html(set.pauseMinuten) + " min</div>" : "") + "</section>";
   }).join("");
-  haupt.innerHTML = offlineHTML() + leiterLeisteHTML() + sets;
+  haupt.innerHTML = offlineHTML() + (aktiveRolle() === "dj" ? "" : leiterLeisteHTML()) + sets;
 }
 
 // Ende jeder Setlisten-Zeile: die Tonart, in der der Song in dieser Setliste gespielt wird.
