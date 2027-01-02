@@ -92,6 +92,7 @@ h2.gruppe:first-child { margin-top: 4px; }
 .marke { flex: none; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
 .marke.dann { border: 1px solid var(--jetzt); color: var(--jetzt); }
 .marke.neu { background: #4ADE80; color: #000; }
+.kopf .wer b .marke.neu { display: inline-block; vertical-align: middle; font-size: 13px; }
 .leiter { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
 .leiter .knopf { flex: 1 1 auto; min-width: 0; height: 48px; gap: 8px; white-space: nowrap; overflow: hidden; }
 .set h2 .plus { flex: none; margin: -6px -6px -6px 0; width: 36px; height: 36px; border-radius: 10px; background: rgba(255,255,255,.08); text-align: center; font-size: 20px; }
@@ -266,8 +267,8 @@ let veraltet = false;  // gezeigt wird ein gemerkter Stand, weil der Server nich
 let fehlerText = "";
 let gezeigterEintrag = "";  // Song, der gerade offen ist
 let uebersichtReiter = "gigs";  // Übersicht: „gigs“ (Setlisten) oder „proben“
-// Songs, die dazugekommen sind, seit diese Seite offen ist: Eintrag -> Zeitpunkt. Sie tragen eine Weile die Marke „NEU“.
-const neuSeit = {}, NEU_DAUER = 15 * 60 * 1000;
+// Songs, die gerade in eine Setliste gekommen sind: Eintrag -> Zeitpunkt. Sie tragen drei Minuten die Marke „NEU“, wie in der App.
+const neuSeit = {}, NEU_DAUER = 3 * 60 * 1000;
 let pulsFehlt = false;      // Die Datenbank kennt die schnelle Abfrage (noch) nicht
 
 // Ansicht je Gerät: Jeder wählt einmal, was er sehen will, und kann es oben jederzeit umstellen.
@@ -359,13 +360,19 @@ async function puls() {
   if (!neu) return laden();  // Link erneuert oder abgeschaltet
   if (neu.nr !== daten.nr || veraltet) await laden();
 }
-// Vergleicht zwei Stände: Was in einer schon bekannten Setliste dazugekommen ist, wird „NEU“.
+// Merkt, was „NEU“ ist. Steht der Zeitpunkt am Eintrag (`neuSeit`, Sekunden seit 2001), gilt er, gemessen an der Uhr des
+// Servers: So stimmt er auch, wenn die Uhr dieses Geräts falsch geht oder die Seite erst später geöffnet wird.
+// Ohne Zeitpunkt (ältere App) zählt, was in einer schon bekannten Setliste dazugekommen ist, seit die Seite offen ist.
 function neueMerken(alt, neu) {
+  const serverzeit = Date.parse(neu.stand) || Date.now();
+  for (const l of neu.setlisten || []) for (const e of alleEintraege(l)) {
+    if (typeof e.neuSeit === "number") neuSeit[klein(e.id)] = Date.now() - Math.max(0, serverzeit - (e.neuSeit + 978307200) * 1000);
+  }
   if (!alt) return;
   const vorher = new Map((alt.setlisten || []).map(l => [klein(l.id), new Set(alleEintraege(l).map(e => klein(e.id)))]));
   for (const l of neu.setlisten || []) {
     const bekannt = vorher.get(klein(l.id));
-    if (bekannt) for (const e of alleEintraege(l)) if (!bekannt.has(klein(e.id))) neuSeit[klein(e.id)] = Date.now();
+    if (bekannt) for (const e of alleEintraege(l)) if (!bekannt.has(klein(e.id)) && typeof e.neuSeit !== "number") neuSeit[klein(e.id)] = Date.now();
   }
 }
 // Lage eines Eintrags in seinem Medley: Songs direkt hintereinander mit derselben Medley-Nummer gehören zusammen.
@@ -384,9 +391,13 @@ function medleyMarkeHTML(lage, vor) {
   if (vor) return lage.start ? '<div class="medleymarke">MEDLEY-START · ' + lage.anzahl + " Songs ohne Stopp</div>" : "";
   return lage.ende ? '<div class="medleymarke ende">MEDLEY-ENDE</div>' : "";
 }
-// „NEU“ verschwindet, sobald der Song hier geöffnet wurde oder nach einer Viertelstunde.
+// „NEU“ verschwindet nach drei Minuten (`neueAufraeumen`), auch wenn der Song hier schon geöffnet wurde.
 function neuHTML(e) {
-  return Date.now() - (neuSeit[klein(e.id)] || 0) < NEU_DAUER ? '<span class="marke neu">Neu</span>' : "";
+  const bis = (neuSeit[klein(e.id)] || 0) + NEU_DAUER;
+  return Date.now() < bis ? '<span class="marke neu" data-bis="' + bis + '">Neu</span>' : "";
+}
+function neueAufraeumen() {
+  document.querySelectorAll(".marke.neu").forEach(m => { if (Date.now() >= Number(m.dataset.bis)) m.remove(); });
 }
 
 // ---- Hilfen -----------------------------------------------------------------------------------
@@ -711,7 +722,6 @@ function seiteHTML(l, aktuell) {
 }
 
 function songZeigen(l, e) {
-  delete neuSeit[klein(e.id)];
   const s = song(e.songID), sg = saenger(e.saengerID), alle = alleEintraege(l).filter(x => song(x.songID)), r = aktiveRolle();
   const platz = alle.findIndex(x => x.id === e.id), davor = alle[platz - 1], danach = alle[platz + 1];
   const tonart = e.tonart || s.tonart || "", schritte = halbtoene(s.tonart || "", e.tonart), mitB = B_TONARTEN.has(tonart);
@@ -757,7 +767,7 @@ function songZeigen(l, e) {
   // Unter dem Titel steht nur der Künstler. Sänger (ohne Sänger die Stimme), Tempo, Takt und Rhythmus stehen
   // beschriftet in der Zeile darunter, immer in derselben Reihenfolge; was fehlt, fällt weg.
   const singt = sg ? sg.name : (e.stimme ? (e.stimme === "m" ? "Männerstimme" : "Frauenstimme") : "");
-  const wer = "<b>" + html(s.titel) + "</b>" + (s.kuenstler ? '<span class="unter">' + html(s.kuenstler) + "</span>" : "");
+  const wer = "<b>" + html(s.titel) + " " + neuHTML(e) + "</b>" + (s.kuenstler ? '<span class="unter">' + html(s.kuenstler) + "</span>" : "");
   const feld = (titel, wert) => "<span><i>" + titel + "</i>" + wert + "</span>";
   const angaben = [singt ? feld("SÄNGER", '<span class="singt">' + html(singt) + "</span>") : "",
     bpm && r !== "drummer" ? feld("TEMPO", html(bpm) + " bpm") : "",
@@ -991,7 +1001,7 @@ async function songHinzu(songID) {
   if (!z) throw new Error("Die Setliste gibt es nicht mehr.");
   const inhalt = structuredClone(z.inhalt);
   if (!(inhalt.sets || []).length) throw new Error("Die Setliste hat noch kein Set.");
-  const neu = { id: uuid(), songID };
+  const neu = { id: uuid(), songID, neuSeit: Date.now() / 1000 - 978307200 };
   (inhalt.sets[lupeSet == null ? inhalt.sets.length - 1 : lupeSet] || inhalt.sets[inhalt.sets.length - 1]).eintraege.push(neu);
   // Mit Versionsnummer: Hat inzwischen jemand anderes die Setliste geändert, wird nichts überschrieben.
   const rueck = await leiterServer("PATCH", "/rest/v1/datensatz?id=eq." + z.id + "&version=eq." + z.version + "&select=id", { inhalt }, "return=representation");
@@ -1074,6 +1084,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) lade
 let takt = 0;
 setInterval(() => {
   if (document.hidden) return;
+  neueAufraeumen();
   takt++;
   if (takt % 75 === 0 || (pulsFehlt && takt % 4 === 0)) laden();
   else if (!pulsFehlt) puls();
